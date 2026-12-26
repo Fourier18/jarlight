@@ -134,8 +134,6 @@
         // home: the main button row stays a row (its labels wrap); the nav row can stack.
         for (const r of bottomEl.querySelectorAll('.bar-row')) stepFit(r, BOTTOM_STEPS);
       } else stepFit(bottomEl, BOTTOM_STEPS);
-      const grid = midEl && midEl.querySelector('.theme-grid');
-      if (grid) stepFit(grid, ['', 'fit-1col']);
     } catch (e) { console.error('[ui] fit', e); }
   }
   function refit() { fitLayout(); syncInsets(); }
@@ -147,6 +145,8 @@
   function toast(text) {
     if (!toastEl) return;
     toastEl.textContent = text;
+    // Build 3: during play a note sits over the top bar, never over the shelf or Granny Moon.
+    toastEl.classList.toggle('toast-top', screen === 'level' || screen === 'daily');
     toastEl.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), text.length > 60 ? 4200 : 2400);
@@ -197,8 +197,9 @@
   // ------------------------------------------------------------------
   // Theme, reduced motion, insets
   // ------------------------------------------------------------------
-  function applyTheme(id) {
-    const t = JL.themeById ? JL.themeById(id) : (JL.THEMES || [])[2];
+  // Build 3: Jarlight has one colour scheme of its own (JL.THEMES[0]); there is no theme picker.
+  function applyTheme() {
+    const t = (JL.THEMES || [])[0];
     if (!t) return;
     const de = doc.documentElement;
     for (const k in t.tokens) de.style.setProperty(k, t.tokens[k]);
@@ -376,6 +377,7 @@
       text = 'Swift ' + fmtTime(t.target - sec); cls += ' clock-swift';
       c.setAttribute('aria-label', 'Swift bonus time left ' + fmtTime(t.target - sec));
     }
+    if (g.clockBumpUntil && nowMs() < g.clockBumpUntil) cls += ' bump';
     if (c.textContent !== text) c.textContent = text;
     if (c.className !== cls) c.className = cls;
   }
@@ -417,6 +419,7 @@
     g.addedSecs = (g.addedSecs || 0) + ((JL.meta && JL.meta.ECON && JL.meta.ECON.timeContinue) || 30);
     g.timer.extra += (JL.meta && JL.meta.ECON && JL.meta.ECON.timeContinue) || 30;
     g.timer.lastTs = nowMs(); g.timer.lastSec = -1;
+    g.clockBumpUntil = nowMs() + 2500; // the clock capsule sparkles to show the added time
     g.over = false;
     g.seq++;
     V('setDoze', false);
@@ -461,6 +464,11 @@
     if (s.streak > 0 && s.level >= 11) {
       const fb = M('streakBoosters') || {};
       add(notes, el('p', 'note', 'Glow streak ' + s.streak + (fb.spare ? ': free Lantern and Spare Jar next level' : fb.lantern ? ': free Lantern next level' : ' (3 first-try wins in a row earn a free Lantern)')));
+    }
+    {
+      const seen = s.seenPieces || {};
+      if (s.level >= 11 && s.level <= 24 && !seen['clock-swift']) add(notes, el('p', 'note', 'Levels from 11 have a Swift time: finish inside it for 2 extra Glimmers. The clock starts on your first pour.'));
+      if (s.level >= 25 && !seen['clock-dawn']) add(notes, el('p', 'note', 'Levels from 25 have a dawn limit: finish before dawn breaks. The clock starts on your first pour.'));
     }
     if (!canLight && levelsLeft && task) add(notes, el('p', 'note', 'Next in the hamlet: ' + task.name + ', ' + task.laneName + ' (' + task.cost + ' ' + STAR + '; you have ' + s.stars + ')'));
     if (!task) add(notes, el('p', 'note', 'Every lane is lit and all five constellations are back.'));
@@ -557,10 +565,7 @@
     if (game.timer) {
       const piece = 'clock-' + game.timer.kind;
       if (!(meta().seenPieces || {})[piece]) {
-        M('markSeen', piece);
-        toast(game.timer.kind === 'dawn'
-          ? 'Finish before dawn breaks. The clock starts on your first pour.'
-          : 'Finish inside the Swift time for 2 extra Glimmers. The clock starts on your first pour.');
+        M('markSeen', piece); // explained on the win screen before and on Home, never over the shelf
       }
     }
   }
@@ -599,35 +604,33 @@
       const p = phaseNow();
       const right = el('div', 'top-moon');
       add(right, el('span', 'moon-emoji', p && p.emoji ? p.emoji : ''), el('span', 'moon-name', p ? p.name : ''));
-      setBars([homeButton(leaveGame), center, right], [info], [
+      setBars([homeButton(leaveGame), center, right], [], [
         btn('undo', 'Undo', undo, { cls: 'bar-btn', icon: '\u21B6', sub: 'Free', disabled: !g.history.length }),
         btn('restart', 'Restart', restart, { cls: 'bar-btn', icon: '\u21BB', sub: 'Moves count' })
       ], null, status);
-      const night = moonNight();
-      add(info, el('span', 'chip', night === 'full' ? 'Full moon: 2 stars' : 'One play tonight'));
+      // Build 3: nothing sits over the shelf during play. The daily rules show on Home.
     } else {
       const left = R('movesLeft', st);
       const band = bandLabel(def);
       add(center, el('span', 'top-heading', 'Level ' + def.id), band ? el('span', 'band band-' + def.band, band) : null);
       if (st.budget != null) {
         const n = Math.max(0, left);
-        const ml = el('span', 'cap moves' + (n <= 2 ? ' low critical' : n <= 5 ? ' low' : ''), (n === 1 ? 'Last move' : 'Moves ' + n));
+        const bump = g.movesBumpUntil && nowMs() < g.movesBumpUntil ? ' bump' : '';
+        const ml = el('span', 'cap moves' + (n <= 2 ? ' low critical' : n <= 5 ? ' low' : '') + bump, (n === 1 ? 'Last move' : 'Moves ' + n));
         ml.setAttribute('aria-label', n + (n === 1 ? ' move left' : ' moves left'));
         status.push(ml);
       }
       if (g.timer) { g.clockEl = el('span', 'cap clock'); status.push(g.clockEl); }
       const right = el('div', 'top-stats'); add(right, stat(s.glimmers, 'Glimmers', 'stat-glim'));
-      setBars([homeButton(leaveGame), center, right], [info], [
+      setBars([homeButton(leaveGame), center, right], [], [
         btn('undo', 'Undo', undo, { cls: 'bar-btn', icon: '\u21B6', sub: 'Free', disabled: !g.history.length }),
         btn('restart', 'Restart', restart, { cls: 'bar-btn', icon: '\u21BB', sub: (g.poured && def.budget != null) ? 'Is a loss' : 'Free' }),
         btn('spare', 'Spare Jar', useSpare, { cls: 'bar-btn', icon: '\u{1FAD9}', sub: boosterSub('spare'), disabled: (st.spares || 0) >= MAX_SPARES }),
         btn('lantern', 'Lantern', useLantern, { cls: 'bar-btn', icon: '\u{1F3EE}', sub: boosterSub('lantern') })
       ], null, status);
       showClock(g);
-      if (numId(def) >= 11 && s.streak > 0) add(info, el('span', 'chip', 'Glow streak ' + s.streak));
-      if (g.free.lantern || g.free.spare) add(info, el('span', 'chip', 'Free this level: ' + [g.free.lantern ? 'Lantern' : '', g.free.spare ? 'Spare Jar' : ''].filter(Boolean).join(' and ')));
-      if (g.addedMoves > 0) add(info, el('span', 'chip', '+' + g.addedMoves + ' moves added'));
-      if (g.addedSecs > 0) add(info, el('span', 'chip', '+' + g.addedSecs + ' seconds added'));
+      // Build 3: no capsules over the shelf. The glow streak shows on Home and on the win screen,
+      // free boosters show on their own buttons ("1 free"), and added moves or seconds show in the counters.
     }
   }
 
@@ -685,7 +688,8 @@
     if (R('isWon', g.state)) {
       g.swift = !!(g.timer && g.timer.ms / 1000 <= g.timer.target);
       g.over = true;
-      await waitFor(anim, 1600);
+      // Build 3: celebrate the instant the last firefly lands, not after the jar-complete animation.
+      await waitFor(anim && anim.landed ? anim.landed : anim, 600);
       if (game !== g) return;
       onWin(g);
       return;
@@ -917,6 +921,7 @@
     closeDialog();
     g.contIdx++;
     g.addedMoves = (g.addedMoves || 0) + 5;
+    g.movesBumpUntil = nowMs() + 2500; // the moves capsule sparkles to show the added moves
     let ns = g.state;
     if (offer.type === 'spare') {
       const sp = R('addSpareJar', ns);
@@ -940,7 +945,7 @@
     const r = M('winLevel', g.def, { firstTry, swift: g.swift }) || { stars: 1, glimmers: 0, streak: 0, freeBoosters: {} };
     emit('win', { levelId: g.def.id, daily: false });
     if (r.swift) emit('swift', {});
-    await waitFor(V('celebrateWin'), 1600);
+    await waitFor(V('celebrateWin'), 1300);
     if (game !== g) return;
     setHamlet();
     showWinDialog(g, r);
@@ -962,6 +967,8 @@
       const took = Math.floor(g.timer.ms / 1000);
       lines.push(el('p', 'dialog-text dim', 'Your time ' + fmtTime(took) + ' \u00b7 Swift time ' + fmtTime(g.timer.target)));
     }
+    if (numId(g.def) === 10) lines.push('From level 11 each level has a Swift time: finish inside it for 2 extra Glimmers. The clock starts on your first pour.');
+    if (numId(g.def) === 24) lines.push('From level 25 each level has a dawn limit: finish before dawn breaks. The clock starts on your first pour.');
     if (numId(g.def) >= 11) {
       const fb = r.freeBoosters || {};
       let t = 'Glow streak ' + r.streak;
@@ -1006,7 +1013,7 @@
     const rewards = M('winLevel', g.def, { fullMoon: full }) || { stars: 1, glimmers: 5 };
     const res = M('dailyResult', key, { moves: g.state.moves, par: g.def.par }) || { rating: 1, streak: 1 };
     emit('win', { levelId: g.def.id, daily: true });
-    await waitFor(V('celebrateWin'), 1600);
+    await waitFor(V('celebrateWin'), 1300);
     if (game !== g) return;
     showDailyResult({ key, result: { moves: g.state.moves, par: g.def.par, rating: res.rating }, rewards });
   }
@@ -1126,26 +1133,11 @@
     setScene('home', 'home');
     V('setGauge', null); V('showHand', null);
     setHamlet();
-    const cur = setting('theme', 'forest');
+    // Build 3: no theme picker (Joshua: the game has its own colours).
     const sheet = el('section', 'sheet');
-    add(sheet, el('h2', 'sheet-title', 'Settings'), el('h3', 'sheet-sub', 'Theme'));
-    const grid = el('div', 'theme-grid');
-    for (const t of JL.THEMES || []) {
-      const on = t.id === cur;
-      const b = btn('theme-' + t.id, t.name, () => { call('settings', 'set', 'theme', t.id); }, { cls: 'theme-btn' + (on ? ' current' : ''), pressed: on, sub: on ? 'Current theme' : null });
-      const sw = el('span', 'swatch');
-      sw.setAttribute('aria-hidden', 'true');
-      sw.style.background = t.tokens['--bg'];
-      sw.style.borderColor = t.tokens['--control-border'];
-      const dot = el('span', 'swatch-accent'); dot.style.background = t.tokens['--accent'];
-      const dot2 = el('span', 'swatch-text'); dot2.style.background = t.tokens['--text'];
-      add(sw, dot, dot2);
-      b.insertBefore(sw, b.firstChild);
-      add(grid, b);
-    }
-    add(sheet, grid, el('h3', 'sheet-sub', 'Sound and motion'));
+    add(sheet, el('h2', 'sheet-title', 'Settings'), el('h3', 'sheet-sub', 'Sound and motion'));
     const sw = el('div', 'switch-list');
-    [['sound', 'Sound', 'Pours, corks and chimes'], ['music', 'Music', 'Crickets and a soft drone'], ['vibration', 'Vibration', 'Short buzz on pours'], ['reducedMotion', 'Reduced motion', 'Fewer moving lights']].forEach(([k, label, hint]) => {
+    [['sound', 'Sound', 'Pours, corks and chimes'], ['music', 'Music', 'Marimba tunes and crickets'], ['vibration', 'Vibration', 'Short buzz on pours'], ['reducedMotion', 'Reduced motion', 'Fewer moving lights']].forEach(([k, label, hint]) => {
       const on = !!setting(k, k !== 'reducedMotion');
       add(sw, btn('switch-' + k, label + ': ' + (on ? 'On' : 'Off'), () => { call('settings', 'set', k, !on); }, { cls: 'switch' + (on ? ' on' : ''), role: 'switch', checked: on, sub: hint }));
     });
@@ -1215,7 +1207,7 @@
   // ------------------------------------------------------------------
   function onSettings(st) {
     if (!st) return;
-    applyTheme(st.theme);
+    applyTheme();
     applyReduced(st.reducedMotion);
     if (screen === 'settings') showSettings();
   }
@@ -1233,8 +1225,8 @@
     toastEl = el('div', 'toast'); toastEl.setAttribute('role', 'status'); toastEl.setAttribute('aria-live', 'polite');
     add(root, topEl, midEl, bottomEl, toastEl, dlgLayer);
 
-    const st = call('settings', 'all') || { theme: 'forest', reducedMotion: false };
-    try { applyTheme(st.theme); applyReduced(st.reducedMotion); } catch (e) { console.error('[ui] theme', e); }
+    const st = call('settings', 'all') || { reducedMotion: false };
+    try { applyTheme(); applyReduced(st.reducedMotion); } catch (e) { console.error('[ui] theme', e); }
     if (JL.bus) JL.bus.on('settings', onSettings);
     V('onJarTap', onJarTap);
     const p = phaseNow(); if (p) V('setMoon', p);

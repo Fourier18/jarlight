@@ -1,5 +1,7 @@
 /* Jarlight render: the canvas scene (sky, real moon, hamlet, Granny Moon, shelf, jars, fireflies,
-   pours, particles, hand pointer, taps). Build agent B. Canvas only; no other DOM. */
+   pours, particles, hand pointer, taps). Build agent B. Canvas only; no other DOM.
+   Build 3: one colour scheme of its own (bright jewel-toned night), ornate gilded glass jars and shelf,
+   luminous fireflies, aurora sky, flashier pours, jar completion and an instant win burst. */
 (function (JL) {
   'use strict';
 
@@ -85,8 +87,11 @@
     lift: new Float32Array(MAXJ),
     wake: new Float64Array(MAXJ * MAXCAP).fill(-1)
   };
-  const FL = []; for (let i = 0; i < 48; i++) FL.push({ on: false, x0: 0, y0: 0, x1: 0, y1: 0, cx: 0, cy: 0, t0: 0, dur: 0, c: 0, to: 0 });
-  const PT = []; for (let i = 0; i < 240; i++) PT.push({ on: false, kind: 0, x0: 0, y0: 0, cx: 0, cy: 0, tx: 0, ty: 0, t0: 0, dur: 1, c: 0, size: 1, ph: 0, vx: 0, vy: 0 });
+  const FL = []; for (let i = 0; i < 48; i++) FL.push({ ls: 0, on: false, x0: 0, y0: 0, x1: 0, y1: 0, cx: 0, cy: 0, t0: 0, dur: 0, c: 0, to: 0 });
+  const PT = []; for (let i = 0; i < 560; i++) PT.push({ on: false, kind: 0, x0: 0, y0: 0, cx: 0, cy: 0, tx: 0, ty: 0, t0: 0, dur: 1, c: 0, size: 1, ph: 0, vx: 0, vy: 0 });
+  // ambient drifting sparkles over the night sky (positions in 0..1 of the screen; drawn additively)
+  const MOTES = []; { const r0 = rng(4242); for (let i = 0; i < 20; i++) MOTES.push({ x: r0(), y: r0(), v: 0.012 + r0() * 0.02, sw: r0() * TAU, ph: r0() * TAU, c: 7 + (i % 4), s: 0.18 + r0() * 0.26 }); }
+  let winT0 = -1, winX = 0, winY = 0;   // win flash (from the shelf) start time and centre
 
   function D() { return reduced ? { pour: 0, stag: 0, wake: 0.12, complete: 0.28, unlock: 0.16, flash: 0.3, spawn: 0.12 }
     : { pour: 0.25, stag: 0.07, wake: 0.45, complete: 0.95, unlock: 0.55, flash: 0.36, spawn: 0.3 }; }
@@ -102,29 +107,55 @@
   function blit(c, s, x, y, w, h) { if (s) c.drawImage(s.c, x, y, w === undefined ? s.w : w, h === undefined ? s.h : h); }
   function blitC(c, s, cx, cy, scale) { if (!s) return; const w = s.w * scale, h = s.h * scale; c.drawImage(s.c, cx - w / 2, cy - h / 2, w, h); }
 
-  // ---------------------------------------------------------------- palette per theme
+  // ---------------------------------------------------------------- the one Jarlight colour scheme
+  // Okabe-Ito firefly colours as core.js gives them, brightened at draw time only (same hue, more saturation and
+  // value), picked by a search that keeps every pair at least as far apart under deuteranopia, protanopia and
+  // tritanopia simulation (Machado 2009, CIEDE2000) as the original set. Any other hex passes through unchanged.
+  const OKABE = ['#E69F00', '#56B4E9', '#009E73', '#F0E442', '#D55E00', '#CC79A7', '#F2F2F2'];
+  const BRIGHT = ['#EAA100', '#1AADFF', '#00A87A', '#FFED00', '#D55E00', '#FF59B5', '#FFFFFF'];
+  function fcol(i) {
+    const c = (JL.COLORS || [])[i]; const hex = c ? String(c.hex).toUpperCase() : OKABE[i % 7];
+    return hexRgb(hex === OKABE[i] ? BRIGHT[i] : hex);
+  }
+  // extra sparkle colours after the seven firefly colours: 7 gold, 8 turquoise, 9 magenta, 10 white, 11 violet
+  const NSP = 12;
+  function spcol(i) { return i < 7 ? fcol(i) : [PAL.gold, PAL.tealHi, PAL.magenta, [255, 255, 255], PAL.violet][i - 7] || [255, 255, 255]; }
   function buildPalette() {
-    const t = theme || (JL.themeById ? JL.themeById('forest') : null) || { dark: true, sky: { top: '#06131a', mid: '#0c2630', horizon: '#1d5a5e' }, tokens: {} };
-    const top = hexRgb(t.sky.top), mid = hexRgb(t.sky.mid), hor = hexRgb(t.sky.horizon);
-    const sil = mix(darken(top, t.dark ? 0.35 : 0.5), [6, 10, 26], 0.35);   // deep blue-black
+    const t = theme || (JL.themeById ? JL.themeById() : null) || (JL.THEMES && JL.THEMES[0]) || { sky: { top: '#070a2a', mid: '#1c1666', horizon: '#0f6f8a' }, tokens: {} };
+    const tk = t.tokens || {}, sky = t.sky || { top: '#070a2a', mid: '#1c1666', horizon: '#0f6f8a' };
+    const top = hexRgb(sky.top), mid = hexRgb(sky.mid), hor = hexRgb(sky.horizon);
+    const sil = mix(darken(top, 0.25), [8, 6, 40], 0.4);   // deep indigo-black silhouettes
     PAL = {
-      dark: !!t.dark, top: top, mid: mid, hor: hor, sil: sil,
-      far: mix(mid, sil, t.dark ? 0.45 : 0.55), midHill: mix(mid, sil, t.dark ? 0.7 : 0.75), front: sil,
-      unlitWin: mix(sil, mid, 0.32),
-      error: hexRgb((t.tokens && t.tokens['--error']) || '#ff7a6e'),
-      accent: hexRgb((t.tokens && t.tokens['--accent']) || '#4caf7a'),
-      gold: [255, 213, 107], lantern: [255, 242, 205], glare: [255, 178, 74],
-      starA: t.dark ? 1 : 0.6
+      dark: true, top: top, mid: mid, hor: hor, sil: sil,
+      far: mix(mid, sil, 0.42), midHill: mix(mid, sil, 0.66), front: sil,
+      unlitWin: mix(sil, mid, 0.4),
+      error: hexRgb(tk['--error'] || '#ff4d6d'),
+      accent: hexRgb(tk['--accent'] || '#19d3c5'),
+      gold: hexRgb(tk['--gold'] || '#ffd54a'), goldHi: hexRgb(tk['--gold-hi'] || '#fff3a8'),
+      magenta: hexRgb(tk['--magenta'] || '#ff4fd8'), violet: hexRgb(tk['--violet'] || '#8b5cff'),
+      tealHi: hexRgb(tk['--teal-hi'] || '#7ff7ee'),
+      lantern: [255, 244, 196], glare: [255, 190, 80], starA: 1
     };
-    const tk = t.tokens || {};
-    PAL.panel = hexRgb(tk['--panel-bg'] || (t.dark ? '#182a21' : '#f7f7f8'));
-    PAL.text = hexRgb(tk['--text'] || (t.dark ? '#dfeee4' : '#1c1c1f'));
-    PAL.bgTok = hexRgb(tk['--bg'] || (t.dark ? '#13201a' : '#ffffff'));
-    PAL.border = hexRgb(tk['--border'] || (t.dark ? '#2a4033' : '#e2e2e5'));
+    PAL.panel = hexRgb(tk['--panel-bg'] || '#1a2470');
+    PAL.text = hexRgb(tk['--text'] || '#fdfbff');
+    PAL.bgTok = hexRgb(tk['--bg'] || '#0b1033');
+    PAL.border = hexRgb(tk['--border'] || '#3fd8d0');
     // dawn colours: light added with 'screen', so the warm band glows and never muddies toward brown
-    PAL.dawnSky = mix([104, 134, 206], mid, 0.25);       // clean periwinkle morning blue (added with 'screen')
-    PAL.dawnHor = mix([150, 196, 236], hor, 0.3);
+    PAL.dawnSky = [20, 70, 215];           // saturated sapphire morning (screen-blended, so it stays vivid)
+    PAL.dawnHor = [30, 175, 235];
     dawnDirty = true;
+  }
+  // bright gold gradient stops (never brown, ochre or bronze)
+  function goldGrad(c, x0, y0, x1, y1) {
+    const g = c.createLinearGradient(x0, y0, x1, y1);
+    g.addColorStop(0, '#fffbe0'); g.addColorStop(0.28, '#ffe680'); g.addColorStop(0.55, '#ffd54a'); g.addColorStop(0.8, '#ffc928'); g.addColorStop(1, '#fff0a0');
+    return g;
+  }
+  function gem(c, x, y, r, rgb) {
+    const g = c.createRadialGradient(x - r * 0.35, y - r * 0.4, 0, x, y, r);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.3, rgbStr(lighten(rgb, 0.45))); g.addColorStop(0.75, rgbStr(rgb)); g.addColorStop(1, rgbStr(darken(rgb, 0.2)));
+    c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+    c.strokeStyle = '#fff0a0'; c.lineWidth = Math.max(0.6, r * 0.28); c.stroke();
   }
 
   // ---------------------------------------------------------------- geometry
@@ -222,6 +253,52 @@
     c.fillStyle = g; c.fillRect(0, 0, size, size);
     return s;
   }
+  // bloom: white-hot centre melting into the colour (drawn with 'lighter')
+  function makeBloom(rgb, size, a) {
+    const s = mk(size, size); if (!s) return null;
+    const c = s.x, r = size / 2;
+    const g = c.createRadialGradient(r, r, 0, r, r, r);
+    g.addColorStop(0, rgbStr(lighten(rgb, 0.7), a));
+    g.addColorStop(0.12, rgbStr(lighten(rgb, 0.3), a * 0.9));
+    g.addColorStop(0.3, rgbStr(rgb, a * 0.5));
+    g.addColorStop(0.6, rgbStr(rgb, a * 0.14));
+    g.addColorStop(1, rgbStr(rgb, 0));
+    c.fillStyle = g; c.fillRect(0, 0, size, size);
+    return s;
+  }
+  // four-point sparkle star with a soft halo
+  function makeSpark(rgb, size) {
+    const s = mk(size, size); if (!s) return null;
+    const c = s.x, m = size / 2;
+    const g = c.createRadialGradient(m, m, 0, m, m, m * 0.55);
+    g.addColorStop(0, rgbStr(lighten(rgb, 0.5), 0.75)); g.addColorStop(0.4, rgbStr(rgb, 0.25)); g.addColorStop(1, rgbStr(rgb, 0));
+    c.fillStyle = g; c.fillRect(0, 0, size, size);
+    const ray = (len, wid, a) => {
+      c.fillStyle = rgbStr(lighten(rgb, 0.65), a);
+      c.beginPath();
+      c.moveTo(m, m - len); c.quadraticCurveTo(m + wid * 0.25, m - wid * 0.25, m + len, m);
+      c.quadraticCurveTo(m + wid * 0.25, m + wid * 0.25, m, m + len);
+      c.quadraticCurveTo(m - wid * 0.25, m + wid * 0.25, m - len, m);
+      c.quadraticCurveTo(m - wid * 0.25, m - wid * 0.25, m, m - len); c.fill();
+    };
+    ray(m * 0.98, m * 0.4, 0.95);
+    c.save(); c.translate(m, m); c.rotate(Math.PI / 4); c.translate(-m, -m); ray(m * 0.5, m * 0.3, 0.6); c.restore();
+    c.fillStyle = '#ffffff'; c.beginPath(); c.arc(m, m, m * 0.1, 0, TAU); c.fill();
+    return s;
+  }
+  // sunburst rays (for jar completion and the win)
+  function makeRays(size, n, rgbA, rgbB) {
+    const s = mk(size, size); if (!s) return null;
+    const c = s.x, m = size / 2;
+    for (let i = 0; i < n; i++) {
+      const a0 = i / n * TAU, w = TAU / n * 0.32;
+      const g = c.createRadialGradient(m, m, 0, m, m, m);
+      const col = i % 2 ? rgbB : rgbA;
+      g.addColorStop(0, rgbStr(col, 0.75)); g.addColorStop(0.45, rgbStr(col, 0.28)); g.addColorStop(1, rgbStr(col, 0));
+      c.fillStyle = g; c.beginPath(); c.moveTo(m, m); c.arc(m, m, m, a0 - w, a0 + w); c.closePath(); c.fill();
+    }
+    return s;
+  }
 
   function glyphPath(c, glyph) {
     c.beginPath();
@@ -269,15 +346,23 @@
     return m;
   }
 
-  function makeCore(hex, glyph, d) {
+  // a firefly: luminous glassy orb (bright core, saturated body, rim light, specular glint) with the glyph cut out
+  function makeCore(rgb, glyph, d) {
     const C = d + 4, s = mk(C, C); if (!s) return null;
-    const c = s.x, r = d / 2, cx = C / 2, rgb = hexRgb(hex);
-    const g = c.createRadialGradient(cx - r * 0.32, cx - r * 0.36, r * 0.05, cx, cx, r);
-    g.addColorStop(0, rgbStr(lighten(rgb, 0.4)));
-    g.addColorStop(0.5, rgbStr(rgb));
-    g.addColorStop(1, rgbStr(darken(rgb, 0.1)));
+    const c = s.x, r = d / 2, cx = C / 2;
+    const g = c.createRadialGradient(cx - r * 0.3, cx - r * 0.34, r * 0.04, cx, cx, r);
+    g.addColorStop(0, rgbStr(lighten(rgb, 0.72)));
+    g.addColorStop(0.32, rgbStr(lighten(rgb, 0.22)));
+    g.addColorStop(0.72, rgbStr(rgb));
+    g.addColorStop(1, rgbStr(darken(rgb, 0.18)));
     c.fillStyle = g; c.beginPath(); c.arc(cx, cx, r, 0, TAU); c.fill();
-    c.strokeStyle = 'rgba(255,255,255,0.4)'; c.lineWidth = 1; c.beginPath(); c.arc(cx, cx, r - 0.6, 0, TAU); c.stroke();
+    // rim light: bounce light along the lower right edge
+    c.save(); c.beginPath(); c.arc(cx, cx, r, 0, TAU); c.clip();
+    const rim = c.createRadialGradient(cx - r * 0.35, cx - r * 0.35, r * 1.05, cx - r * 0.35, cx - r * 0.35, r * 1.75);
+    rim.addColorStop(0, rgbStr(lighten(rgb, 0.6), 0)); rim.addColorStop(0.6, rgbStr(lighten(rgb, 0.75), 0.75)); rim.addColorStop(1, rgbStr([255, 255, 255], 0.9));
+    c.fillStyle = rim; c.fillRect(0, 0, C, C);
+    c.restore();
+    c.strokeStyle = rgbStr(lighten(rgb, 0.75), 0.85); c.lineWidth = Math.max(1, d * 0.035); c.beginPath(); c.arc(cx, cx, r - d * 0.02, 0, TAU); c.stroke();
     const gs = r * 0.6;
     const m = glyphMask(glyph, C, gs);
     if (m) {
@@ -288,16 +373,23 @@
       const tint = mk(C, C);
       if (tint) {
         tint.x.setTransform(1, 0, 0, 1, 0, 0); tint.x.drawImage(m.c, 0, 0);
-        tint.x.globalCompositeOperation = 'source-in'; tint.x.fillStyle = '#071521'; tint.x.fillRect(0, 0, tint.c.width, tint.c.height);
-        c.globalAlpha = 0.9; c.drawImage(tint.c, 0, 0); c.globalAlpha = 1;
+        tint.x.globalCompositeOperation = 'source-in'; tint.x.fillStyle = '#060b26'; tint.x.fillRect(0, 0, tint.c.width, tint.c.height);
+        c.globalAlpha = 0.92; c.drawImage(tint.c, 0, 0); c.globalAlpha = 1;
       }
       c.restore();
       if (glyph === 'leaf') {   // vein in the core colour so the leaf never reads as a drop
         c.save(); c.translate(cx, cx); c.scale(gs, gs); c.rotate(-Math.PI / 4);
-        c.strokeStyle = rgbStr(rgb); c.lineWidth = 0.13; c.beginPath(); c.moveTo(0, -0.72); c.lineTo(0, 0.78); c.stroke();
+        c.strokeStyle = rgbStr(lighten(rgb, 0.1)); c.lineWidth = 0.13; c.beginPath(); c.moveTo(0, -0.72); c.lineTo(0, 0.78); c.stroke();
         c.restore();
       }
     }
+    // specular glint: a glossy crescent top-left and a tiny hot dot
+    c.save(); c.beginPath(); c.arc(cx, cx, r * 0.97, 0, TAU); c.clip();
+    const sp = c.createLinearGradient(0, cx - r, 0, cx - r * 0.2);
+    sp.addColorStop(0, 'rgba(255,255,255,0.85)'); sp.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = sp; c.beginPath(); c.ellipse(cx - r * 0.28, cx - r * 0.5, r * 0.46, r * 0.26, -0.5, 0, TAU); c.fill();
+    c.restore();
+    c.fillStyle = '#ffffff'; c.beginPath(); c.arc(cx - r * 0.42, cx - r * 0.5, Math.max(1, r * 0.09), 0, TAU); c.fill();
     return s;
   }
 
@@ -306,10 +398,12 @@
   function makeSleep(d) {
     const C = d + 4, s = mk(C, C); if (!s) return null;
     const c = s.x, r = d / 2, cx = C / 2;
-    c.fillStyle = 'rgba(12,22,36,0.82)'; c.beginPath(); c.arc(cx, cx, r - 1, 0, TAU); c.fill();
-    c.strokeStyle = 'rgba(196,214,232,0.72)'; c.lineWidth = Math.max(1.4, d * 0.05);
+    const g = c.createRadialGradient(cx - r * 0.3, cx - r * 0.3, 0, cx, cx, r);
+    g.addColorStop(0, 'rgba(70,60,150,0.92)'); g.addColorStop(1, 'rgba(18,14,60,0.92)');
+    c.fillStyle = g; c.beginPath(); c.arc(cx, cx, r - 1, 0, TAU); c.fill();
+    c.strokeStyle = 'rgba(127,247,238,0.8)'; c.lineWidth = Math.max(1.4, d * 0.05);
     c.setLineDash([d * 0.1, d * 0.075]); c.beginPath(); c.arc(cx, cx, r - 1.4, 0, TAU); c.stroke(); c.setLineDash([]);
-    c.strokeStyle = 'rgba(214,228,242,0.9)'; c.lineWidth = Math.max(1.4, d * 0.06); c.lineJoin = 'round'; c.lineCap = 'round';
+    c.strokeStyle = 'rgba(240,246,255,0.95)'; c.lineWidth = Math.max(1.4, d * 0.06); c.lineJoin = 'round'; c.lineCap = 'round';
     c.beginPath(); zPath(c, cx - r * 0.5, cx - r * 0.02, r * 0.4); zPath(c, cx + r * 0.02, cx - r * 0.4, r * 0.3); c.stroke();
     return s;
   }
@@ -329,79 +423,136 @@
     c.lineTo(nx + nw, y);
   }
 
+  // a gilded band with a turquoise enamel inlay, gold dots and a centre gem
+  function goldBand(c, x, y, w, h, gemRgb) {
+    c.fillStyle = goldGrad(c, 0, y, 0, y + h); c.beginPath(); rr(c, x, y, w, h, h * 0.35); c.fill();
+    c.strokeStyle = 'rgba(255,255,240,0.95)'; c.lineWidth = Math.max(0.8, h * 0.1);
+    c.beginPath(); c.moveTo(x + h * 0.3, y + h * 0.16); c.lineTo(x + w - h * 0.3, y + h * 0.16); c.stroke();
+    const ih = h * 0.36, iy = y + (h - ih) / 2;
+    const eg = c.createLinearGradient(0, iy, 0, iy + ih); eg.addColorStop(0, '#5ff2e6'); eg.addColorStop(1, '#0d8f9c');
+    c.fillStyle = eg; c.beginPath(); rr(c, x + h * 0.35, iy, w - h * 0.7, ih, ih / 2); c.fill();
+    c.fillStyle = '#fff3a8';
+    const n = Math.max(2, Math.floor((w - h) / (h * 0.9)));
+    for (let i = 0; i <= n; i++) { const px = x + h * 0.5 + (w - h) * i / n; c.beginPath(); c.arc(px, iy + ih / 2, ih * 0.32, 0, TAU); c.fill(); }
+    if (gemRgb) gem(c, x + w / 2, y + h / 2, h * 0.42, gemRgb);
+  }
+
+  // the jar's halo: its outline stroked wide and faint several times (a cheap blur), in one colour
+  function makeJarAura(jw, jh, d, pad, rgb) {
+    const s = mk(jw + pad * 2, jh + pad * 2); if (!s) return null;
+    const c = s.x; c.lineJoin = 'round';
+    for (const [w, a] of [[pad * 1.9, 0.08], [pad * 1.3, 0.12], [pad * 0.8, 0.2], [pad * 0.4, 0.35]]) {
+      jarPath(c, pad, pad, jw, jh, d); c.closePath(); c.strokeStyle = rgbStr(rgb, a); c.lineWidth = w; c.stroke();
+    }
+    return s;
+  }
+
   function buildSprites() {
     spritesDirty = false; stats.spriteBuilds++;
     if (!PAL) buildPalette();
     const d = L ? L.d : 34, jw = L ? L.jw : 51, jh = L ? L.jh : 164;
-    const S = { d: d, glow: [], core: [], pad: 6 };
+    const S = { d: d, glow: [], core: [], pad: Math.ceil(Math.max(8, d * 0.3)), spark: [], bloom: [] };
     const cols = JL.COLORS || [];
     for (let i = 0; i < cols.length; i++) {
-      S.glow[i] = makeGlow(hexRgb(cols[i].hex), d * 2.15, i === 6 ? 0.55 : 0.66);
-      S.core[i] = makeCore(cols[i].hex, cols[i].glyph, d);
+      const rgb = fcol(i);
+      S.glow[i] = makeGlow(rgb, d * 2.3, i === 6 ? 0.62 : 0.8);
+      S.core[i] = makeCore(rgb, cols[i].glyph, d);
     }
+    S.halo = [];
+    for (let i = 0; i < NSP; i++) { const rgb = spcol(i); S.spark[i] = makeSpark(rgb, 40); S.bloom[i] = makeBloom(rgb, 48, 0.95); S.halo[i] = makeGlow(i === 10 ? [255, 250, 225] : lighten(rgb, 0.25), 64, 0.8); }
     S.sleep = makeSleep(d);
     S.soft = makeGlow([255, 248, 226], 96, 0.9);
-    S.gold = makeGlow(PAL.gold, 64, 0.85);
+    S.gold = makeGlow(PAL.gold, 64, 0.9);
     S.warm = makeGlow(PAL.lantern, 64, 0.9);
-    // jar back (interior tint + glass outline)
+    S.teal = makeGlow(PAL.tealHi, 64, 0.85);
+    S.rays = makeRays(256, 16, PAL.goldHi, PAL.tealHi);
+    S.raysW = makeRays(256, 22, [255, 255, 255], PAL.magenta);
     const pad = S.pad, sw = jw + pad * 2, shh = jh + pad * 2;
+    const nw = jw * 0.74, nx = pad + (jw - nw) / 2;
+    // jar back: deep sapphire glass interior with a turquoise glow pooled at the base
     S.jarBack = mk(sw, shh);
     if (S.jarBack) {
       const c = S.jarBack.x;
       jarPath(c, pad, pad, jw, jh, d); c.closePath();
       const g = c.createLinearGradient(pad, 0, pad + jw, 0);
-      const tint = PAL.dark ? 0.2 : 0.42;
-      g.addColorStop(0, rgbStr(mix(PAL.sil, [150, 205, 215], 0.35), tint + 0.08));
-      g.addColorStop(0.5, rgbStr(PAL.sil, tint));
-      g.addColorStop(1, rgbStr(mix(PAL.sil, [150, 205, 215], 0.3), tint + 0.08));
+      g.addColorStop(0, 'rgba(60,200,230,0.34)'); g.addColorStop(0.22, 'rgba(20,40,120,0.34)'); g.addColorStop(0.78, 'rgba(20,40,120,0.34)'); g.addColorStop(1, 'rgba(60,200,230,0.34)');
       c.fillStyle = g; c.fill();
-      jarPath(c, pad, pad, jw, jh, d);
-      c.strokeStyle = 'rgba(214,240,246,0.5)'; c.lineWidth = Math.max(1.4, d * 0.045); c.lineJoin = 'round'; c.stroke();
-      // thick glass base
-      c.strokeStyle = 'rgba(214,240,246,0.22)'; c.lineWidth = Math.max(1.5, d * 0.06);
-      c.beginPath(); c.moveTo(pad + jw * 0.22, pad + jh - d * 0.08); c.lineTo(pad + jw * 0.78, pad + jh - d * 0.08); c.stroke();
+      c.save(); jarPath(c, pad, pad, jw, jh, d); c.closePath(); c.clip();
+      const bg2 = c.createRadialGradient(pad + jw / 2, pad + jh, 0, pad + jw / 2, pad + jh, jh * 0.6);
+      bg2.addColorStop(0, 'rgba(25,211,197,0.42)'); bg2.addColorStop(1, 'rgba(25,211,197,0)');
+      c.fillStyle = bg2; c.fillRect(0, 0, sw, shh);
+      c.restore();
     }
-    // jar front (highlights + rim)
+    // jar front: bright rim light, specular streaks, gilded collar and foot
     S.jarFront = mk(sw, shh);
     if (S.jarFront) {
       const c = S.jarFront.x;
-      const hx = pad + jw * 0.12, hy0 = pad + d * 0.74, hy1 = pad + jh - jw * 0.24;
+      c.lineJoin = 'round';
+      jarPath(c, pad, pad, jw, jh, d); c.strokeStyle = 'rgba(127,247,238,0.35)'; c.lineWidth = Math.max(3, d * 0.13); c.stroke();
+      jarPath(c, pad, pad, jw, jh, d); c.strokeStyle = 'rgba(200,255,250,0.95)'; c.lineWidth = Math.max(1.5, d * 0.05); c.stroke();
+      c.save(); jarPath(c, pad, pad, jw, jh, d); c.closePath(); c.clip();
+      // rim light down both walls
+      const rl = c.createLinearGradient(pad, 0, pad + jw, 0);
+      rl.addColorStop(0, 'rgba(160,255,248,0.55)'); rl.addColorStop(0.1, 'rgba(160,255,248,0)'); rl.addColorStop(0.9, 'rgba(255,140,240,0)'); rl.addColorStop(1, 'rgba(255,160,240,0.45)');
+      c.fillStyle = rl; c.fillRect(0, 0, sw, shh);
+      // gold foot band
+      c.fillStyle = goldGrad(c, 0, pad + jh - d * 0.14, 0, pad + jh); c.fillRect(pad, pad + jh - d * 0.13, jw, d * 0.13);
+      c.fillStyle = 'rgba(255,255,240,0.9)'; c.fillRect(pad, pad + jh - d * 0.13, jw, Math.max(0.8, d * 0.025));
+      c.restore();
+      const hx = pad + jw * 0.1, hy0 = pad + d * 0.78, hy1 = pad + jh - jw * 0.26;
       const g = c.createLinearGradient(0, hy0, 0, hy1);
-      g.addColorStop(0, 'rgba(255,255,255,0.42)'); g.addColorStop(0.5, 'rgba(255,255,255,0.18)'); g.addColorStop(1, 'rgba(255,255,255,0.04)');
-      c.fillStyle = g; c.beginPath(); rr(c, hx, hy0, jw * 0.09, hy1 - hy0, jw * 0.045); c.fill();
-      c.fillStyle = 'rgba(255,255,255,0.12)'; c.beginPath(); rr(c, pad + jw * 0.82, pad + d * 0.9, jw * 0.05, jh * 0.35, jw * 0.025); c.fill();
-      c.fillStyle = 'rgba(255,255,255,0.55)'; c.beginPath(); c.arc(pad + jw * 0.27, pad + d * 0.6, d * 0.05, 0, TAU); c.fill();
-      const nw = jw * 0.74, nx = pad + (jw - nw) / 2;
-      c.strokeStyle = 'rgba(226,246,250,0.75)'; c.lineWidth = Math.max(1.6, d * 0.07); c.lineCap = 'round';
-      c.beginPath(); c.moveTo(nx - d * 0.04, pad + 1); c.lineTo(nx + nw + d * 0.04, pad + 1); c.stroke();
+      g.addColorStop(0, 'rgba(255,255,255,0.85)'); g.addColorStop(0.45, 'rgba(255,255,255,0.32)'); g.addColorStop(1, 'rgba(255,255,255,0.06)');
+      c.fillStyle = g; c.beginPath(); rr(c, hx, hy0, jw * 0.1, hy1 - hy0, jw * 0.05); c.fill();
+      c.fillStyle = 'rgba(255,255,255,0.32)'; c.beginPath(); rr(c, hx + jw * 0.15, hy0 + d * 0.1, jw * 0.035, (hy1 - hy0) * 0.45, jw * 0.02); c.fill();
+      c.fillStyle = 'rgba(255,255,255,0.22)'; c.beginPath(); rr(c, pad + jw * 0.83, pad + d * 0.95, jw * 0.055, jh * 0.38, jw * 0.03); c.fill();
+      // shoulder glint star
+      c.drawImage(makeSpark([255, 255, 255], 40).c, pad + jw * 0.2 - d * 0.17, pad + d * 0.62 - d * 0.17, d * 0.34, d * 0.34);
+      // gilded collar round the neck
+      goldBand(c, nx - d * 0.07, pad + d * 0.03, nw + d * 0.14, Math.max(5, d * 0.2), PAL.magenta);
     }
-    // cork (sage-teal stopper: never brown)
-    const nw = jw * 0.74, cw = nw * 0.92, chh = d * 0.46;
-    S.cork = mk(cw + 4, chh + 4);
+    S.jarAura = makeJarAura(jw, jh, d, pad, PAL.tealHi);
+    S.jarAuraGold = makeJarAura(jw, jh, d, pad, PAL.goldHi);
+    S.innerGlow = makeGlow(PAL.tealHi, Math.max(jw, jh * 0.6), 0.55);
+    // jar silhouette (white) for flashes
+    S.jarFlash = mk(sw, shh);
+    if (S.jarFlash) { const c = S.jarFlash.x; jarPath(c, pad, pad, jw, jh, d); c.closePath(); c.fillStyle = '#ffffff'; c.fill(); }
+    S.sheen = mk(Math.ceil(jw * 0.6), Math.ceil(jh * 1.3));
+    if (S.sheen) {
+      const c = S.sheen.x, w = S.sheen.w, h = S.sheen.h;
+      const g = c.createLinearGradient(0, 0, w, 0);
+      g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.45, 'rgba(255,255,255,0.5)'); g.addColorStop(0.55, 'rgba(255,255,255,0.6)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = g; c.fillRect(0, 0, w, h);
+    }
+    // gilded dome lid for a finished jar (the knob shows the jar's colour, drawn per frame)
+    const lw = nw * 1.16, lh = d * 0.56;
+    S.cork = mk(lw + 6, lh + 6);
     if (S.cork) {
-      const c = S.cork.x;
-      const g = c.createLinearGradient(2, 0, 2 + cw, 0);
-      g.addColorStop(0, '#6f9e8b'); g.addColorStop(0.35, '#a9d3bf'); g.addColorStop(1, '#5e8c7a');
-      c.fillStyle = g; c.beginPath(); rr(c, 2, 2, cw, chh, d * 0.1); c.fill();
-      c.fillStyle = 'rgba(255,255,255,0.35)'; c.beginPath(); rr(c, 2 + cw * 0.1, 3, cw * 0.8, chh * 0.22, d * 0.05); c.fill();
-      c.strokeStyle = 'rgba(220,240,232,0.8)'; c.lineWidth = Math.max(1, d * 0.04);
-      c.beginPath(); c.moveTo(2, 2 + chh * 0.62); c.lineTo(2 + cw, 2 + chh * 0.62); c.stroke();
+      const c = S.cork.x, x0 = 3, y0 = 3, bandH = lh * 0.42, domeH = lh - bandH;
+      c.fillStyle = goldGrad(c, x0, 0, x0 + lw, 0);
+      c.beginPath(); c.moveTo(x0 + lw * 0.1, y0 + domeH); c.bezierCurveTo(x0 + lw * 0.12, y0 + domeH * 0.1, x0 + lw * 0.88, y0 + domeH * 0.1, x0 + lw * 0.9, y0 + domeH); c.closePath(); c.fill();
+      c.strokeStyle = 'rgba(255,255,240,0.95)'; c.lineWidth = Math.max(1, d * 0.03);
+      c.beginPath(); c.moveTo(x0 + lw * 0.22, y0 + domeH * 0.78); c.quadraticCurveTo(x0 + lw * 0.3, y0 + domeH * 0.3, x0 + lw * 0.46, y0 + domeH * 0.24); c.stroke();
+      // filigree scrolls on the dome
+      c.strokeStyle = 'rgba(255,190,40,0.9)'; c.lineWidth = Math.max(0.8, d * 0.022);
+      for (const sx of [-1, 1]) { c.beginPath(); c.arc(x0 + lw / 2 + sx * lw * 0.2, y0 + domeH * 0.7, domeH * 0.18, sx > 0 ? Math.PI : 0, sx > 0 ? TAU : Math.PI, sx < 0); c.stroke(); }
+      goldBand(c, x0, y0 + domeH - 1, lw, bandH, null);
     }
-    // dew-stuck lid: frosted glass dome with droplets
-    const lw2 = nw * 1.16, lh = d * 0.38;
-    S.lid = mk(lw2 + 6, lh + 6);
+    // dew-stuck lid: frosted glass dome with droplets and a gold rim
+    const lw2 = nw * 1.16, lh2 = d * 0.38;
+    S.lid = mk(lw2 + 6, lh2 + 6);
     if (S.lid) {
       const c = S.lid.x;
-      const g = c.createLinearGradient(0, 3, 0, 3 + lh);
-      g.addColorStop(0, 'rgba(240,250,255,0.96)'); g.addColorStop(1, 'rgba(168,208,232,0.9)');
+      const g = c.createLinearGradient(0, 3, 0, 3 + lh2);
+      g.addColorStop(0, 'rgba(240,252,255,0.97)'); g.addColorStop(1, 'rgba(150,220,245,0.92)');
       c.fillStyle = g; c.beginPath();
-      c.moveTo(3, 3 + lh); c.lineTo(3, 3 + lh * 0.55); c.quadraticCurveTo(3, 3, 3 + lw2 * 0.5, 3); c.quadraticCurveTo(3 + lw2, 3, 3 + lw2, 3 + lh * 0.55); c.lineTo(3 + lw2, 3 + lh); c.closePath(); c.fill();
+      c.moveTo(3, 3 + lh2); c.lineTo(3, 3 + lh2 * 0.55); c.quadraticCurveTo(3, 3, 3 + lw2 * 0.5, 3); c.quadraticCurveTo(3 + lw2, 3, 3 + lw2, 3 + lh2 * 0.55); c.lineTo(3 + lw2, 3 + lh2); c.closePath(); c.fill();
       c.strokeStyle = 'rgba(255,255,255,0.95)'; c.lineWidth = 1.2; c.stroke();
+      c.fillStyle = goldGrad(c, 0, 3 + lh2 * 0.78, 0, 3 + lh2); c.fillRect(3, 3 + lh2 * 0.78, lw2, lh2 * 0.22);
       c.fillStyle = 'rgba(255,255,255,0.98)';
-      const drops = [[0.22, 0.5, 0.07], [0.5, 0.32, 0.055], [0.74, 0.58, 0.075], [0.38, 0.78, 0.045], [0.88, 0.8, 0.04]];
-      for (const p of drops) { c.beginPath(); c.arc(3 + lw2 * p[0], 3 + lh * p[1], d * p[2], 0, TAU); c.fill(); }
-      c.fillStyle = 'rgba(90,150,190,0.55)';
-      for (const p of drops) { c.beginPath(); c.arc(3 + lw2 * p[0] + d * p[2] * 0.3, 3 + lh * p[1] + d * p[2] * 0.35, d * p[2] * 0.45, 0, TAU); c.fill(); }
+      const drops = [[0.22, 0.45, 0.07], [0.5, 0.3, 0.055], [0.74, 0.5, 0.075], [0.38, 0.66, 0.045], [0.88, 0.62, 0.04]];
+      for (const p of drops) { c.beginPath(); c.arc(3 + lw2 * p[0], 3 + lh2 * p[1], d * p[2], 0, TAU); c.fill(); }
+      c.fillStyle = 'rgba(60,150,220,0.55)';
+      for (const p of drops) { c.beginPath(); c.arc(3 + lw2 * p[0] + d * p[2] * 0.3, 3 + lh2 * p[1] + d * p[2] * 0.35, d * p[2] * 0.45, 0, TAU); c.fill(); }
     }
     // frost overlay on a locked jar's glass
     S.frost = mk(sw, shh);
@@ -409,62 +560,134 @@
       const c = S.frost.x;
       jarPath(c, pad, pad, jw, jh, d); c.closePath();
       const g = c.createLinearGradient(0, pad, 0, pad + jh);
-      g.addColorStop(0, 'rgba(226,244,255,0.42)'); g.addColorStop(0.45, 'rgba(226,244,255,0.12)'); g.addColorStop(1, 'rgba(226,244,255,0.04)');
+      g.addColorStop(0, 'rgba(226,248,255,0.5)'); g.addColorStop(0.45, 'rgba(200,240,255,0.16)'); g.addColorStop(1, 'rgba(200,240,255,0.05)');
       c.fillStyle = g; c.fill();
       const rnd = rng(99);
-      c.fillStyle = 'rgba(240,250,255,0.75)';
+      c.fillStyle = 'rgba(240,252,255,0.85)';
       for (let i = 0; i < 9; i++) { c.beginPath(); c.arc(pad + jw * (0.12 + rnd() * 0.76), pad + d * 0.7 + rnd() * jh * 0.45, d * (0.025 + rnd() * 0.03), 0, TAU); c.fill(); }
     }
+    // ornate shelves, one sprite per shelf width in this layout
+    S.shelf = {};
+    if (L) for (const sh of L.shelves) { const k = Math.round(sh.x1 - sh.x0); if (!S.shelf[k]) S.shelf[k] = makeShelf(sh.x1 - sh.x0, d); }
+    buildGrannySprites(S);
+    SPR = S;
+  }
+
+  // shelf: turquoise enamel board between bright gold trims, jewel studs, hanging gold scallops and gem finials
+  function makeShelf(w, d) {
+    const bh = Math.max(7, d * 0.26), cap = bh * 0.7, padX = cap + 4, padT = Math.ceil(bh * 0.9), sc = d * 0.12;
+    const s = mk(w + padX * 2, padT + bh + sc + bh * 1.6); if (!s) return null;
+    s.ox = padX; s.oy = padT;
+    const c = s.x, x0 = padX, y0 = padT;
+    // turquoise under-glow
+    const ug = c.createRadialGradient(x0 + w / 2, y0 + bh, 0, x0 + w / 2, y0 + bh, w * 0.55);
+    ug.addColorStop(0, 'rgba(25,211,197,0.45)'); ug.addColorStop(1, 'rgba(25,211,197,0)');
+    c.save(); c.translate(0, y0 + bh); c.scale(1, 0.22); c.translate(0, -(y0 + bh)); c.fillStyle = ug; c.fillRect(0, y0 - w * 0.6, s.w, w * 1.6); c.restore();
+    // enamel board
+    const eg = c.createLinearGradient(0, y0, 0, y0 + bh);
+    eg.addColorStop(0, '#5ff2e6'); eg.addColorStop(0.25, '#17c6c0'); eg.addColorStop(0.7, '#0c74a8'); eg.addColorStop(1, '#14367e');
+    c.fillStyle = eg; c.beginPath(); rr(c, x0, y0, w, bh, bh * 0.3); c.fill();
+    // gold trims
+    const tH = Math.max(1.8, bh * 0.22);
+    c.fillStyle = goldGrad(c, 0, y0 - tH * 0.3, 0, y0 + tH); c.beginPath(); rr(c, x0 - 1, y0 - tH * 0.3, w + 2, tH, tH / 2); c.fill();
+    c.fillStyle = goldGrad(c, 0, y0 + bh - tH * 0.7, 0, y0 + bh + tH * 0.3); c.beginPath(); rr(c, x0 - 1, y0 + bh - tH * 0.7, w + 2, tH, tH / 2); c.fill();
+    c.fillStyle = 'rgba(255,255,245,0.95)'; c.fillRect(x0 + 2, y0 - tH * 0.3 + 0.5, w - 4, Math.max(0.7, tH * 0.25));
+    // engraved studs: gold diamonds alternating with magenta and violet gems
+    const midY = y0 + bh * 0.52, step = Math.max(10, d * 0.5), n = Math.max(2, Math.round((w - cap * 2) / step));
+    for (let i = 0; i <= n; i++) {
+      const px = x0 + cap + (w - cap * 2) * i / n;
+      if (i % 2) gem(c, px, midY, bh * 0.17, (i % 4 === 1) ? PAL.magenta : PAL.violet);
+      else {
+        c.fillStyle = goldGrad(c, 0, midY - bh * 0.2, 0, midY + bh * 0.2);
+        c.beginPath(); c.moveTo(px, midY - bh * 0.22); c.lineTo(px + bh * 0.16, midY); c.lineTo(px, midY + bh * 0.22); c.lineTo(px - bh * 0.16, midY); c.closePath(); c.fill();
+      }
+    }
+    // hanging scallops
+    c.strokeStyle = '#ffd54a'; c.lineWidth = Math.max(1, d * 0.03);
+    const sN = Math.max(3, Math.round(w / (d * 0.42))), sw2 = w / sN;
+    for (let i = 0; i < sN; i++) {
+      const cx2 = x0 + sw2 * (i + 0.5);
+      c.beginPath(); c.arc(cx2, y0 + bh + tH * 0.2, sw2 * 0.42, 0.15, Math.PI - 0.15); c.stroke();
+      c.fillStyle = (i % 2) ? '#7ff7ee' : '#ffe680'; c.beginPath(); c.arc(cx2, y0 + bh + tH * 0.2 + sw2 * 0.42 + 1.4, Math.max(1, d * 0.03), 0, TAU); c.fill();
+    }
+    // gem finials at both ends
+    for (const ex of [x0, x0 + w]) {
+      c.fillStyle = goldGrad(c, 0, y0 - cap * 0.3, 0, y0 + bh + cap * 0.3); c.beginPath(); c.arc(ex, y0 + bh / 2, cap, 0, TAU); c.fill();
+      c.strokeStyle = 'rgba(255,255,240,0.9)'; c.lineWidth = 1; c.stroke();
+      gem(c, ex, y0 + bh / 2, cap * 0.55, PAL.magenta);
+    }
+    return s;
+  }
+
+  function buildGrannySprites(S) {
     // Granny Moon's face
-    const gr = L ? L.tg.granny.r : pickTop(4).granny.r;
+    const G0 = L ? L.tg.granny : pickTop(4).granny;
+    const gr = G0.r;
     S.gr = gr;
     S.face = mk(gr * 4, gr * 4);
     if (S.face) {
       const c = S.face.x, cx = gr * 2, cy = gr * 2;
-      const gg = c.createRadialGradient(cx, cy, gr * 0.8, cx, cy, gr * 2);
-      gg.addColorStop(0, 'rgba(255,246,214,0.42)'); gg.addColorStop(0.4, 'rgba(255,246,214,0.12)'); gg.addColorStop(1, 'rgba(255,246,214,0)');
+      const gg = c.createRadialGradient(cx, cy, gr * 0.85, cx, cy, gr * 2);
+      gg.addColorStop(0, 'rgba(255,243,168,0.7)'); gg.addColorStop(0.3, 'rgba(255,213,74,0.25)'); gg.addColorStop(0.65, 'rgba(127,247,238,0.1)'); gg.addColorStop(1, 'rgba(127,247,238,0)');
       c.fillStyle = gg; c.fillRect(0, 0, gr * 4, gr * 4);
-      // hair bun
-      c.fillStyle = '#e8e1c4'; c.beginPath(); c.arc(cx + gr * 0.05, cy - gr * 0.95, gr * 0.26, 0, TAU); c.fill();
-      c.strokeStyle = '#7fb8c4'; c.lineWidth = gr * 0.065; c.lineCap = 'round';
-      c.beginPath(); c.moveTo(cx - gr * 0.2, cy - gr * 1.12); c.lineTo(cx + gr * 0.3, cy - gr * 0.84); c.stroke();
+      // hair bun with a turquoise jewelled pin
+      c.fillStyle = '#fff6d8'; c.beginPath(); c.arc(cx + gr * 0.05, cy - gr * 0.95, gr * 0.27, 0, TAU); c.fill();
+      c.strokeStyle = '#19d3c5'; c.lineWidth = gr * 0.07; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(cx - gr * 0.24, cy - gr * 1.14); c.lineTo(cx + gr * 0.32, cy - gr * 0.84); c.stroke();
+      gem(c, cx + gr * 0.36, cy - gr * 0.82, gr * 0.09, PAL.magenta);
       const fg = c.createRadialGradient(cx - gr * 0.3, cy - gr * 0.35, gr * 0.1, cx, cy, gr);
-      fg.addColorStop(0, '#fffbea'); fg.addColorStop(0.7, '#f5eed2'); fg.addColorStop(1, '#e9e0bd');
+      fg.addColorStop(0, '#ffffff'); fg.addColorStop(0.55, '#fff8de'); fg.addColorStop(1, '#ffe9a8');
       c.fillStyle = fg; c.beginPath(); c.arc(cx, cy, gr, 0, TAU); c.fill();
-      c.fillStyle = 'rgba(150,164,198,0.2)';
+      c.strokeStyle = 'rgba(255,213,74,0.95)'; c.lineWidth = Math.max(1.2, gr * 0.05); c.beginPath(); c.arc(cx, cy, gr - gr * 0.025, 0, TAU); c.stroke();
+      c.fillStyle = 'rgba(160,150,230,0.2)';
       c.beginPath(); c.arc(cx + gr * 0.52, cy - gr * 0.48, gr * 0.14, 0, TAU); c.fill();
       c.beginPath(); c.arc(cx - gr * 0.6, cy + gr * 0.55, gr * 0.1, 0, TAU); c.fill();
       c.beginPath(); c.arc(cx + gr * 0.22, cy + gr * 0.72, gr * 0.07, 0, TAU); c.fill();
       c.beginPath(); c.arc(cx - gr * 0.2, cy - gr * 0.7, gr * 0.06, 0, TAU); c.fill();
       for (const sx of [-1, 1]) {
-        const ch = c.createRadialGradient(cx + sx * gr * 0.52, cy + gr * 0.26, 0, cx + sx * gr * 0.52, cy + gr * 0.26, gr * 0.24);
-        ch.addColorStop(0, 'rgba(240,138,170,0.5)'); ch.addColorStop(1, 'rgba(240,138,170,0)');
-        c.fillStyle = ch; c.beginPath(); c.arc(cx + sx * gr * 0.52, cy + gr * 0.26, gr * 0.24, 0, TAU); c.fill();
+        const ch = c.createRadialGradient(cx + sx * gr * 0.52, cy + gr * 0.26, 0, cx + sx * gr * 0.52, cy + gr * 0.26, gr * 0.25);
+        ch.addColorStop(0, 'rgba(255,90,180,0.55)'); ch.addColorStop(1, 'rgba(255,90,180,0)');
+        c.fillStyle = ch; c.beginPath(); c.arc(cx + sx * gr * 0.52, cy + gr * 0.26, gr * 0.25, 0, TAU); c.fill();
       }
     }
-    S.lidCol = '#d8d0ec';          // soft lilac eyelids: they read clearly on the cream face
-    // move beads: lit (moon gold), low (rose, last two moves) and spent (dim)
-    const br = L ? L.tg.granny.beadR : 3;
-    const bead = (rgb, coreA, glowA) => {
-      const z = Math.ceil(br * 7), b = mk(z, z); if (!b) return null;
-      const c = b.x, m = z / 2;
+    S.lidCol = '#cfc2ff';          // soft lilac eyelids: they read clearly on the cream face
+    // gilded ring that carries the move beads, open at the bottom for the badge, with scroll ends
+    const br = G0.beadR, R0 = G0.ringR, gap = G0.gapHalf, z = Math.ceil((R0 + br * 4) * 2);
+    S.ring = mk(z, z);
+    if (S.ring) {
+      const c = S.ring.x, m = z / 2, a0 = Math.PI / 2 + gap, a1 = Math.PI / 2 - gap + TAU;
+      c.lineCap = 'round';
+      c.strokeStyle = 'rgba(255,213,74,0.35)'; c.lineWidth = br * 2.6; c.beginPath(); c.arc(m, m, R0, a0, a1); c.stroke();
+      c.strokeStyle = goldGrad(c, 0, m - R0, 0, m + R0); c.lineWidth = Math.max(1.6, br * 0.9); c.beginPath(); c.arc(m, m, R0, a0, a1); c.stroke();
+      c.strokeStyle = 'rgba(255,255,240,0.85)'; c.lineWidth = Math.max(0.6, br * 0.25); c.beginPath(); c.arc(m, m, R0 - br * 0.6, a0, a1); c.stroke();
+      c.strokeStyle = 'rgba(127,247,238,0.7)'; c.beginPath(); c.arc(m, m, R0 + br * 0.7, a0, a1); c.stroke();
+      // scroll ends beside the badge
+      c.strokeStyle = '#ffd54a'; c.lineWidth = Math.max(1.2, br * 0.55);
+      for (const a of [a0, a1]) {
+        const ex = m + Math.cos(a) * R0, ey = m + Math.sin(a) * R0, sx = Math.cos(a) > 0 ? 1 : -1;
+        c.beginPath(); c.arc(ex - sx * br * 1.1, ey + br * 0.9, br * 1.2, -Math.PI / 2, sx > 0 ? Math.PI * 0.9 : Math.PI * 0.1, sx < 0); c.stroke();
+      }
+    }
+    S.gRays = makeRays(Math.ceil(R0 * 3.4), 24, PAL.goldHi, PAL.tealHi);
+    // move beads: jewels set in gold. lit (gold), low (ruby, last two moves) and spent (empty socket)
+    const bead = (rgb, glowA) => {
+      const zz = Math.ceil(br * 7), b = mk(zz, zz); if (!b) return null;
+      const c = b.x, m = zz / 2;
       const g = c.createRadialGradient(m, m, 0, m, m, m);
-      g.addColorStop(0, rgbStr(rgb, glowA)); g.addColorStop(0.3, rgbStr(rgb, glowA * 0.45)); g.addColorStop(0.65, rgbStr(rgb, glowA * 0.1)); g.addColorStop(1, rgbStr(rgb, 0));
-      c.fillStyle = g; c.fillRect(0, 0, z, z);
-      const cg = c.createRadialGradient(m - br * 0.3, m - br * 0.35, 0, m, m, br);
-      cg.addColorStop(0, rgbStr([255, 255, 250], coreA)); cg.addColorStop(0.55, rgbStr(lighten(rgb, 0.45), coreA)); cg.addColorStop(1, rgbStr(rgb, coreA));
-      c.fillStyle = cg; c.beginPath(); c.arc(m, m, br, 0, TAU); c.fill();
+      g.addColorStop(0, rgbStr(lighten(rgb, 0.4), glowA)); g.addColorStop(0.3, rgbStr(rgb, glowA * 0.5)); g.addColorStop(0.65, rgbStr(rgb, glowA * 0.12)); g.addColorStop(1, rgbStr(rgb, 0));
+      c.fillStyle = g; c.fillRect(0, 0, zz, zz);
+      gem(c, m, m, br, rgb);
+      c.fillStyle = '#ffffff'; c.beginPath(); c.arc(m - br * 0.35, m - br * 0.38, br * 0.28, 0, TAU); c.fill();
       return b;
     };
-    S.bead = bead([255, 214, 120], 1, 0.75);
-    S.beadLow = bead([255, 150, 172], 1, 0.8);
+    S.bead = bead([255, 205, 40], 0.95);
+    S.beadLow = bead(PAL.error, 0.95);
     S.beadDim = mk(Math.ceil(br * 7), Math.ceil(br * 7));
     if (S.beadDim) {
       const c = S.beadDim.x, m = S.beadDim.w / 2;
-      c.fillStyle = 'rgba(16,24,44,0.55)'; c.beginPath(); c.arc(m, m, br * 0.82, 0, TAU); c.fill();
-      c.strokeStyle = 'rgba(230,236,250,0.42)'; c.lineWidth = Math.max(1, br * 0.32); c.beginPath(); c.arc(m, m, br * 0.78, 0, TAU); c.stroke();
+      c.fillStyle = 'rgba(10,10,46,0.85)'; c.beginPath(); c.arc(m, m, br * 0.85, 0, TAU); c.fill();
+      c.strokeStyle = 'rgba(255,213,74,0.75)'; c.lineWidth = Math.max(1, br * 0.3); c.beginPath(); c.arc(m, m, br * 0.85, 0, TAU); c.stroke();
     }
-    SPR = S;
   }
 
   // ---------------------------------------------------------------- background (sky, stars, moon, constellations, hamlet)
@@ -508,27 +731,44 @@
     const home = scene === 'home';
     const g = c.createLinearGradient(0, 0, 0, H);
     g.addColorStop(0, rgbStr(PAL.top));
-    if (home) { g.addColorStop(0.42, rgbStr(PAL.mid)); g.addColorStop(0.7, rgbStr(PAL.hor)); g.addColorStop(1, rgbStr(PAL.hor)); }
-    else { g.addColorStop(PAL.dark ? 0.62 : 0.72, rgbStr(PAL.mid)); g.addColorStop(1, rgbStr(PAL.hor)); }
+    g.addColorStop(home ? 0.38 : 0.45, rgbStr(PAL.mid));
+    g.addColorStop(home ? 0.62 : 0.74, rgbStr(mix(PAL.mid, PAL.violet, 0.28)));
+    g.addColorStop(1, rgbStr(PAL.hor));
     c.fillStyle = g; c.fillRect(0, 0, W, H);
+    // nebula clouds in violet, magenta and turquoise (added light, never muddy)
+    c.globalCompositeOperation = 'screen';
+    const neb = (x, y, r, rgb, a) => {
+      const ng = c.createRadialGradient(x, y, 0, x, y, r);
+      ng.addColorStop(0, rgbStr(rgb, a)); ng.addColorStop(0.5, rgbStr(rgb, a * 0.35)); ng.addColorStop(1, rgbStr(rgb, 0));
+      c.fillStyle = ng; c.fillRect(x - r, y - r, r * 2, r * 2);
+    };
+    const R = Math.max(W, H);
+    neb(W * 0.12, H * 0.2, R * 0.42, PAL.violet, 0.34);
+    neb(W * 0.95, H * 0.36, R * 0.36, PAL.magenta, 0.2);
+    neb(W * 0.5, H * 0.95, R * 0.55, [25, 211, 197], 0.3);
+    neb(W * 0.3, H * 0.62, R * 0.3, [60, 90, 255], 0.22);
+    c.globalCompositeOperation = 'source-over';
 
-    // static stars: few under glare, more with each lamp switched off
+    // static stars: a dense field, tinted, with brighter glowing ones; more with each lamp switched off
     const ha = hamletArea();
-    const skyBottom = home ? ha.top + ha.hh * 0.2 : H * 0.62;
-    const nStars = Math.round((PAL.dark ? 26 : 10) + glareOffCount() * (PAL.dark ? 22 : 10)) * Math.max(1, W * H / (360 * 640) * 0.7);
+    const skyBottom = home ? ha.top + ha.hh * 0.2 : H * 0.86;
+    const area = Math.max(1, W * H / (360 * 640));
+    const nStars = Math.min(520, Math.round((90 + glareOffCount() * 22) * area));
     const rnd = rng(1234);
-    for (let i = 0; i < Math.min(nStars, 400); i++) {
-      const x = rnd() * W, y = rnd() * skyBottom, s = 0.5 + rnd() * 1.1, a = (0.25 + rnd() * 0.55) * PAL.starA * (1 - y / skyBottom * 0.6);
-      c.fillStyle = rgbStr([232, 240, 255], a); c.fillRect(x, y, s, s);
+    const tints = [[255, 255, 255], [200, 255, 250], [255, 243, 190], [255, 200, 245], [210, 200, 255]];
+    for (let i = 0; i < nStars; i++) {
+      const x = rnd() * W, y = rnd() * skyBottom, s = 0.5 + rnd() * 1.2, a = (0.35 + rnd() * 0.6) * (1 - y / skyBottom * 0.45);
+      c.fillStyle = rgbStr(tints[i % 5], a); c.fillRect(x, y, s, s);
+      if (i % 9 === 0) { c.globalAlpha = a * 0.8; blitC(c, SPR.soft, x, y, 0.1 + rnd() * 0.1); c.globalAlpha = 1; }
     }
-    // twinkle set
-    const tr = rng(77), TN = 22;
-    tw = { n: TN, x: new Float32Array(TN), y: new Float32Array(TN), s: new Float32Array(TN), p: new Float32Array(TN) };
+    // twinkle set: sparkle stars that pulse with a cross flare
+    const tr = rng(77), TN = 44;
+    tw = { n: TN, x: new Float32Array(TN), y: new Float32Array(TN), s: new Float32Array(TN), p: new Float32Array(TN), c: new Uint8Array(TN) };
     for (let i = 0; i < TN; i++) {
-      tw.x[i] = tr() * W; tw.y[i] = (home ? insets.top * 0.4 : 0) + tr() * (skyBottom * (home ? 0.85 : 0.5));
-      tw.s[i] = 1 + tr() * 1.2; tw.p[i] = tr() * TAU;
+      tw.x[i] = tr() * W; tw.y[i] = (home ? insets.top * 0.4 : insets.top * 0.6) + tr() * (skyBottom * (home ? 0.85 : 0.8));
+      tw.s[i] = 0.22 + tr() * 0.36; tw.p[i] = tr() * TAU; tw.c[i] = [10, 8, 7, 9, 10, 11][i % 6];
     }
-    tw.count = Math.min(TN, 6 + glareOffCount() * 3);
+    tw.count = Math.min(TN, 22 + glareOffCount() * 4);
 
     if (home) {
       // constellations restored
@@ -550,18 +790,94 @@
         f.setTransform(DPR, 0, 0, DPR, 0, 0); f.globalAlpha = 1; f.globalCompositeOperation = 'source-over';
         f.clearRect(0, 0, W, fh);
         f.translate(0, -frontY);
-        f.globalAlpha = 0.62; drawHamletStrip(f); f.globalAlpha = 1;
+        f.globalAlpha = 0.8; drawHamletStrip(f); f.globalAlpha = 1;
         f.setTransform(DPR, 0, 0, DPR, 0, 0);
-      } else { c.globalAlpha = 0.62; drawHamletStrip(c); c.globalAlpha = 1; }
+      } else { c.globalAlpha = 0.8; drawHamletStrip(c); c.globalAlpha = 1; }
     }
+    // vignette that frames the play area
+    const vg = c.createRadialGradient(W / 2, H * 0.5, Math.min(W, H) * 0.45, W / 2, H * 0.5, Math.hypot(W, H) * 0.62);
+    vg.addColorStop(0, 'rgba(4,3,26,0)'); vg.addColorStop(1, 'rgba(4,3,26,0.6)');
+    c.fillStyle = vg; c.fillRect(0, 0, W, H);
+    if (!home) drawFrame(c);
+    buildAurora();
     dawnDirty = true;
     dirty = true;
+  }
+
+  // gilded frame down both sides of the play area (behind everything, in the thin margin outside the jars)
+  function drawFrame(c) {
+    const y0 = insets.top + 10, y1 = H - insets.bottom - 10;
+    if (y1 - y0 < 80) return;
+    for (const side of [-1, 1]) {
+      const x = side < 0 ? 3.5 : W - 3.5;
+      c.strokeStyle = goldGrad(c, 0, y0, 0, y1); c.lineWidth = 1.6;
+      c.beginPath(); c.moveTo(x, y0 + 14); c.lineTo(x, y1 - 14); c.stroke();
+      c.strokeStyle = 'rgba(127,247,238,0.55)'; c.lineWidth = 0.8;
+      c.beginPath(); c.moveTo(x - side * 2.6, y0 + 22); c.lineTo(x - side * 2.6, y1 - 22); c.stroke();
+      // scroll curls at both ends and small jewels along the rail
+      c.strokeStyle = '#ffd54a'; c.lineWidth = 1.5;
+      c.beginPath(); c.arc(x + side * -6, y0 + 14, 6, side < 0 ? Math.PI : 0, side < 0 ? Math.PI * 1.9 : -Math.PI * 0.9, side > 0); c.stroke();
+      c.beginPath(); c.arc(x + side * -6, y1 - 14, 6, side < 0 ? Math.PI : 0, side < 0 ? Math.PI * 0.1 : Math.PI * 0.9, side < 0); c.stroke();
+      const n = Math.max(2, Math.floor((y1 - y0) / 70));
+      for (let i = 1; i < n; i++) {
+        const yy = y0 + (y1 - y0) * i / n;
+        c.fillStyle = goldGrad(c, 0, yy - 5, 0, yy + 5);
+        c.beginPath(); c.moveTo(x, yy - 5); c.lineTo(x + 3, yy); c.lineTo(x, yy + 5); c.lineTo(x - 3, yy); c.closePath(); c.fill();
+        c.fillStyle = i % 2 ? rgbStr(PAL.magenta) : rgbStr(PAL.tealHi); c.beginPath(); c.arc(x, yy, 1.3, 0, TAU); c.fill();
+      }
+    }
+  }
+
+  // aurora: soft ribbons of turquoise, violet and magenta light across the upper sky, on their own layer so they
+  // can breathe and drift each frame with one drawImage
+  let aurora = null;
+  function buildAurora() {
+    const ah = Math.ceil(H * 0.62);
+    aurora = mk(W, ah); if (!aurora) return;
+    const c = aurora.x;
+    c.globalCompositeOperation = 'lighter';
+    if ('filter' in c) c.filter = 'blur(' + Math.max(2, Math.round(ah * 0.025)) + 'px)';
+    const ribbon = (yb, amp, thick, waves, ph, rgbA, rgbB, a) => {
+      const N = 48;
+      const lg = c.createLinearGradient(0, 0, W, 0);
+      lg.addColorStop(0, rgbStr(rgbA, 0)); lg.addColorStop(0.2, rgbStr(rgbA, a)); lg.addColorStop(0.55, rgbStr(mix(rgbA, rgbB, 0.5), a)); lg.addColorStop(0.85, rgbStr(rgbB, a)); lg.addColorStop(1, rgbStr(rgbB, 0));
+      for (let layer = 0; layer < 3; layer++) {
+        const tk = thick * (1 - layer * 0.3);
+        c.globalAlpha = 0.45 + layer * 0.2;
+        c.beginPath();
+        for (let i = 0; i <= N; i++) { const x = i / N * W, y = yb + Math.sin(i / N * TAU * waves + ph) * amp + Math.sin(i / N * TAU * waves * 2.3 + ph * 1.7) * amp * 0.3; if (i) c.lineTo(x, y - tk * 0.2); else c.moveTo(x, y - tk * 0.2); }
+        for (let i = N; i >= 0; i--) { const x = i / N * W, y = yb + Math.sin(i / N * TAU * waves + ph + 0.4) * amp * 1.1 + tk; c.lineTo(x, y); }
+        c.closePath();
+        c.fillStyle = lg; c.fill();
+      }
+      c.globalAlpha = 1;
+    };
+    const top = insets.top;
+    ribbon(top + ah * 0.12, ah * 0.05, ah * 0.16, 1.2, 0.3, [25, 211, 197], PAL.violet, 0.16);
+    ribbon(top + ah * 0.26, ah * 0.07, ah * 0.12, 0.9, 2.1, PAL.violet, PAL.magenta, 0.12);
+    ribbon(top + ah * 0.05, ah * 0.04, ah * 0.1, 1.6, 4.0, PAL.tealHi, [60, 140, 255], 0.1);
+    c.globalCompositeOperation = 'source-over';
+    if ('filter' in c) c.filter = 'none';
+  }
+  function drawAurora(c, T) {
+    if (!aurora) return;
+    const fade = scene === 'home' ? 1 : 1 - 0.8 * dawnAmt;
+    if (fade <= 0.02) return;
+    c.globalCompositeOperation = 'lighter';
+    if (reduced) { c.globalAlpha = 0.75 * fade; c.drawImage(aurora.c, 0, 0, aurora.w, aurora.h); }
+    else {
+      // one draw: the ribbons breathe, drift sideways and stretch a little
+      c.globalAlpha = (0.78 + 0.22 * Math.sin(T * 0.45)) * fade;
+      const st = 1.06 + 0.04 * Math.sin(T * 0.21);
+      c.drawImage(aurora.c, -W * 0.03 + Math.sin(T * 0.13) * W * 0.05, Math.sin(T * 0.17) * 4, aurora.w * st, aurora.h);
+    }
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
   }
 
   function drawConstellation(c, k, sx0, sy0, sw, sh) {
     const C = CONST[k], bx = sx0 + C.box[0] * sw, by = sy0 + C.box[1] * sh, bw = C.box[2] * sw, bh = C.box[3] * sh;
     const P = C.st.map(p => [bx + p[0] * bw, by + p[1] * bh]);
-    c.strokeStyle = PAL.dark ? 'rgba(200,224,255,0.34)' : 'rgba(240,248,255,0.5)'; c.lineWidth = 1.1;
+    c.strokeStyle = 'rgba(127,247,238,0.5)'; c.lineWidth = 1.2;
     c.beginPath();
     for (const l of C.ln) { c.moveTo(P[l[0]][0], P[l[0]][1]); c.lineTo(P[l[1]][0], P[l[1]][1]); }
     c.stroke();
@@ -573,8 +889,8 @@
 
   function drawMoonDisc(c, cx, cy, r) {
     const il = clamp(moon.illumination === undefined ? 0.5 : moon.illumination, 0, 1);
-    c.globalAlpha = 0.35 + 0.5 * il; blitC(c, SPR.soft, cx, cy, r * 5.2 / 96); c.globalAlpha = 1;
-    c.fillStyle = PAL.dark ? 'rgba(120,138,170,0.22)' : 'rgba(30,44,80,0.28)';
+    c.globalAlpha = 0.5 + 0.5 * il; blitC(c, SPR.soft, cx, cy, r * 6.4 / 96); blitC(c, SPR.teal, cx, cy, r * 4 / 64); c.globalAlpha = 1;
+    c.fillStyle = 'rgba(140,150,230,0.22)';
     c.beginPath(); c.arc(cx, cy, r, 0, TAU); c.fill();
     if (il < 0.01) { c.strokeStyle = 'rgba(220,230,250,0.35)'; c.lineWidth = 1; c.beginPath(); c.arc(cx, cy, r, 0, TAU); c.stroke(); return; }
     c.save();
@@ -787,6 +1103,7 @@
     const n = shelf ? shelf.jars.length : 0;
     for (let j = 0; j < n; j++) { const tgt = selected === j ? 1 : 0; if (Math.abs(fx.lift[j] - tgt) > 0.004) return true; }
     if (Math.abs(dozeAmt - (doze ? 1 : 0)) > 0.004) return true;
+    if (winT0 >= 0 && T < winT0 + 2.7) return true;
     if (scene !== 'home') {
       if (Math.abs(lidAmt - lidTarget()) > 0.004) return true;
       if (T < GZ.animUntil) return true;
@@ -888,8 +1205,10 @@
     c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
     if (bg) c.drawImage(bg.c, 0, 0, W, H); else { c.fillStyle = '#06131a'; c.fillRect(0, 0, W, H); }
     const dawnOn = scene !== 'home' && dawn !== null;
+    drawAurora(c, T);
     if (dawnOn) drawDawnSky(c, T);
     drawTwinkle(c, T);
+    drawMotes(c, T);
     if (scene === 'home') {
       drawFocusMarker(c, T);
       if (dozeAmt > 0.001) { c.fillStyle = rgbStr(darken(PAL.sil, 0.3), 0.45 * dozeAmt); c.fillRect(0, 0, W, H); }
@@ -900,11 +1219,57 @@
       const dimA = Math.max(0.48 * dozeAmt, GZ.dim);
       if (dimA > 0.001) { c.fillStyle = rgbStr(darken(PAL.sil, 0.3), dimA); c.fillRect(0, 0, W, H); }
       drawGranny(c, T);
+      drawWinRays(c, T);
       drawShelf(c, T);
       drawFliers(c, T);
     }
+    drawWinFlash(c, T);
     drawParticles(c, T);
     if (hand && scene !== 'home') drawHand(c, T);
+  }
+
+  // ---- the win: a flash of light from the shelf and a slow sunburst behind the jars
+  const WINFLASH = 0.55;
+  function drawWinFlash(c, T) {
+    if (winT0 < 0 || reduced) return;
+    const t = T - winT0; if (t < 0) return;
+    if (t > 2.6) { winT0 = -1; return; }
+    if (t < WINFLASH) {
+      const p = t / WINFLASH, a = 0.62 * (p < 0.06 ? p / 0.06 : Math.pow(1 - (p - 0.06) / 0.94, 2));
+      const r = Math.max(W, H) * (0.55 + 0.6 * easeOut(p));
+      const g = c.createRadialGradient(winX, winY, 0, winX, winY, r);
+      g.addColorStop(0, 'rgba(255,250,220,0.9)'); g.addColorStop(0.15, 'rgba(255,243,168,0.6)'); g.addColorStop(0.42, 'rgba(127,247,238,0.3)'); g.addColorStop(0.75, 'rgba(255,79,216,0.12)'); g.addColorStop(1, 'rgba(139,92,255,0)');
+      c.globalCompositeOperation = 'lighter'; c.globalAlpha = a; c.fillStyle = g; c.fillRect(0, 0, W, H);
+      c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    }
+  }
+  function drawWinRays(c, T) {
+    if (winT0 < 0 || reduced || !SPR.raysW) return;
+    const t = T - winT0; if (t < 0 || t > 2.6) return;
+    const a = t < 0.15 ? t / 0.15 : t > 1.8 ? Math.max(0, 1 - (t - 1.8) / 0.8) : 1;
+    const sz = Math.max(W, H) * (0.75 + 0.3 * easeOut(t / 0.6));
+    c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.55 * a;
+    c.save(); c.translate(winX, winY); c.rotate(t * 0.5); c.drawImage(SPR.raysW.c, -sz / 2, -sz / 2, sz, sz); c.restore();
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+  }
+
+  // ---- ambient sparkles drifting up through the night (behind the jars)
+  let moteT = -1;
+  function drawMotes(c, T) {
+    if (reduced || !SPR || slowIdle) return;
+    const dt = moteT < 0 ? 0 : clamp(T - moteT, 0, 0.1); moteT = T;
+    const y0 = insets.top, hh = Math.max(1, H - insets.bottom - insets.top);
+    const fade = scene === 'home' ? 1 : 1 - 0.7 * dawnAmt;
+    c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < MOTES.length; i++) {
+      const m = MOTES[i];
+      m.y -= m.v * dt; if (m.y < -0.05) { m.y = 1.05; m.x = (m.x * 7.31 + 0.37) % 1; }
+      const x = m.x * W + Math.sin(T * 0.6 + m.sw) * 14, y = y0 + m.y * hh;
+      const tw2 = 0.5 + 0.5 * Math.sin(T * (1.3 + (i % 4) * 0.4) + m.ph);
+      c.globalAlpha = (0.25 + 0.6 * tw2) * fade;
+      blitC(c, SPR.spark[m.c], x, y, m.s * (0.55 + 0.45 * tw2));
+    }
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
   }
 
   // ---- dawn: the night ends at the level's time limit. Cached gradients, rebuilt only when f moves by > 0.01.
@@ -913,19 +1278,19 @@
     const c = ctx, vis = H - insets.bottom, zone = Math.max(120, vis - insets.top);
     const sg = c.createLinearGradient(0, 0, 0, H);
     const sv = clamp(vis / H, 0.3, 1);
-    const k = PAL.dark ? 1 : 0.7;
-    sg.addColorStop(0, rgbStr(PAL.dawnSky, 0.34 * f * k));
-    sg.addColorStop(sv * 0.6, rgbStr(mix(PAL.dawnSky, PAL.dawnHor, 0.5), 0.4 * f * k));
-    sg.addColorStop(sv, rgbStr(PAL.dawnHor, 0.46 * f * k));
-    sg.addColorStop(1, rgbStr(PAL.dawnHor, 0.46 * f * k));
+    const k = 1;
+    sg.addColorStop(0, rgbStr(PAL.dawnSky, 0.45 * f * k));
+    sg.addColorStop(sv * 0.6, rgbStr(mix(PAL.dawnSky, PAL.dawnHor, 0.5), 0.5 * f * k));
+    sg.addColorStop(sv, rgbStr(PAL.dawnHor, 0.55 * f * k));
+    sg.addColorStop(1, rgbStr(PAL.dawnHor, 0.55 * f * k));
     dawnSkyG = sg;
     const a = 0.22 + 0.78 * f;
     const y0 = Math.min(H, vis + insets.bottom * 0.35), y1 = vis - zone * (0.14 + 0.52 * f);
     const bg2 = c.createLinearGradient(0, y0, 0, Math.min(y1, y0 - 20));
-    bg2.addColorStop(0, rgbStr([255, 204, 128], 0.95 * a));
-    bg2.addColorStop(0.28, rgbStr([255, 170, 146], 0.72 * a));
-    bg2.addColorStop(0.62, rgbStr([226, 146, 214], 0.28 * a));
-    bg2.addColorStop(1, 'rgba(226,146,214,0)');
+    bg2.addColorStop(0, rgbStr([255, 214, 70], 0.95 * a));
+    bg2.addColorStop(0.28, rgbStr([255, 120, 170], 0.8 * a));
+    bg2.addColorStop(0.62, rgbStr([255, 79, 216], 0.34 * a));
+    bg2.addColorStop(1, 'rgba(255,79,216,0)');
     dawnBandG = bg2; GZ.bandTop = Math.max(0, Math.min(y1, y0 - 20));
   }
   function drawDawnSky(c, T) {
@@ -945,18 +1310,16 @@
   }
 
   function drawTwinkle(c, T) {
-    if (!tw) return;
+    if (!tw || !SPR) return;
     const starFade = scene === 'home' ? 1 : 1 - 0.88 * dawnAmt;
     if (starFade <= 0.02) return;
-    c.fillStyle = '#eef4ff';
+    c.globalCompositeOperation = 'lighter';
     for (let i = 0; i < tw.count; i++) {
-      const a = reduced ? 0.55 : 0.3 + 0.7 * Math.pow(0.5 + 0.5 * Math.sin(T * (0.8 + (i % 5) * 0.23) + tw.p[i]), 3);
-      c.globalAlpha = a * PAL.starA * starFade;
-      const s = tw.s[i];
-      c.fillRect(tw.x[i] - s / 2, tw.y[i] - s / 2, s, s);
-      if (a > 0.85 && s > 1.6) { c.globalAlpha = (a - 0.85) * 3 * PAL.starA * starFade; c.fillRect(tw.x[i] - s * 1.6, tw.y[i] - 0.4, s * 3.2, 0.8); c.fillRect(tw.x[i] - 0.4, tw.y[i] - s * 1.6, 0.8, s * 3.2); }
+      const a = reduced ? 0.6 : 0.25 + 0.75 * Math.pow(0.5 + 0.5 * Math.sin(T * (0.8 + (i % 5) * 0.27) + tw.p[i]), 3);
+      c.globalAlpha = a * starFade;
+      blitC(c, SPR.spark[tw.c[i]], tw.x[i], tw.y[i], tw.s[i] * (0.45 + 0.55 * a));
     }
-    c.globalAlpha = 1;
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
   }
 
   function drawFocusMarker(c, T) {
@@ -1010,6 +1373,13 @@
     const breathe = reduced ? 0 : Math.sin(GZ.brPhase) * r * 0.025;
     const cx = G.cx, cy = G.cy + breathe;
     const sy = 1 + 0.05 * yo;
+    // a slow golden sunburst and the gilded bead ring behind her face
+    if (SPR.gRays) {
+      c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.32 * (1 - 0.6 * dozeAmt);
+      c.save(); c.translate(cx, G.cy); c.rotate(reduced ? 0 : T * 0.08); c.drawImage(SPR.gRays.c, -SPR.gRays.w / 2, -SPR.gRays.h / 2, SPR.gRays.w, SPR.gRays.h); c.restore();
+      c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    }
+    if (low !== null && GZ.n > 0 && SPR.ring) blitC(c, SPR.ring, cx, G.cy, 1);
     c.save(); c.translate(cx, cy); c.scale(1 - 0.015 * yo, sy); c.translate(-cx, -cy);
     blitC(c, SPR.face, cx, cy, 1);
     // blink now and then while awake
@@ -1086,9 +1456,6 @@
   const _bp = [0, 0];
   function drawGauge(c, T, low, cx, cy) {
     const G = L.tg.granny, n = GZ.n, gap = G.gapHalf;
-    // faint track
-    c.strokeStyle = PAL.dark ? 'rgba(255,246,214,0.16)' : 'rgba(255,250,236,0.3)'; c.lineWidth = Math.max(1, G.beadR * 0.45);
-    c.beginPath(); c.arc(cx, cy, G.ringR, Math.PI / 2 + gap, Math.PI / 2 - gap + TAU); c.stroke();
     const urgent = low <= 2;
     const litSpr = urgent ? SPR.beadLow : SPR.bead;
     const pulse = (!reduced && low <= 5) ? 0.78 + 0.22 * Math.sin(T * (urgent ? 5.2 : 3.4)) : 1;
@@ -1119,7 +1486,7 @@
     const sc = 1 + 0.08 * bp;
     const by = cy + G.ringR;
     c.save(); c.translate(cx, by); c.scale(sc, sc);
-    let fill = PAL.panel, stroke = PAL.accent;
+    let fill = PAL.panel, stroke = PAL.gold;
     if (urgent) { fill = PAL.error; stroke = lighten(PAL.error, 0.35); }     // solid theme --error (never a muddy mix)
     if (urgent && bp > 0.05) { c.globalAlpha = 0.45 * bp; blitC(c, SPR.beadLow, 0, 0, (bw * 1.25) / SPR.beadLow.w); c.globalAlpha = 1; }
     capsule(c, -bw / 2, -bh / 2, bw, bh, fill, urgent ? 1 : 0.95, stroke, Math.max(1.5, G.fs * 0.11));
@@ -1131,26 +1498,40 @@
     c.restore();
   }
 
+  // Granny's speech bubble: beside her, never over a jar or the shelf. Shrinks (and moves up) to fit.
+  function bubbleBox(c, G, text) {
+    const top = insets.top + 2;
+    let limit = H;          // the bubble stays above every jar, including a finished jar's lift and lid
+    if (L && L.jars.length) for (const J of L.jars) limit = Math.min(limit, J.y - L.lift - L.d * 0.75);
+    if (L && L.shelves.length) for (const s2 of L.shelves) limit = Math.min(limit, s2.y - L.jh - L.lift - L.d * 0.75);
+    let fs = clamp(G.r * 0.42, 13, 19), font, tw2, h, w, tail, x, right, y;
+    for (;;) {
+      font = gfont(600, fs); tw2 = measure(c, font, text);
+      h = Math.round(fs * 2.05); w = tw2 + fs * 1.15; tail = fs * 0.6;
+      const roomL = G.cx - G.ringR - G.beadR - 6 - tail - 4, roomR = W - (G.cx + G.ringR + G.beadR + 6 + tail) - 4;
+      right = true; x = G.cx - G.ringR - G.beadR - tail - 6 - w;
+      if (w > roomL) { if (w <= roomR) { right = false; x = G.cx + G.ringR + G.beadR + tail + 6; } }
+      y = Math.min(G.cy - G.r * 0.35 - h / 2, limit - h);
+      const fits = w <= Math.max(roomL, roomR) && y >= top;
+      if (fits || fs <= 10) break;
+      fs -= 0.5;
+    }
+    x = clamp(x, 4, W - w - 4); y = Math.max(top, y);
+    return { x: x, y: y, w: w, h: h, fs: fs, font: font, tail: tail, right: right, limit: limit };
+  }
   function drawBubble(c, T, G) {
     const t = T - GZ.bubbleT0, DUR = 2.3;
     if (t >= DUR) { GZ.bubble = null; return; }
     if (t < 0) return;
-    // bubble sits to Granny's left (the real moon is on her right), its tail pointing at her; shrink the text a
-    // little to fit before moving it to her right
-    let fs = clamp(G.r * 0.42, 13, 19), font = gfont(600, fs), tw2 = measure(c, font, GZ.bubble);
-    const room = G.cx - G.ringR - G.beadR - 6 - 4;
-    while (fs > 12.5 && tw2 + fs * 1.15 + fs * 0.6 > room) { fs -= 0.5; font = gfont(600, fs); tw2 = measure(c, font, GZ.bubble); }
-    const h = Math.round(fs * 2.05), w = tw2 + fs * 1.15, tail = fs * 0.6;
-    let right = true;
-    let x = G.cx - G.ringR - G.beadR - tail - 6 - w;
-    if (x < 4) { right = false; x = G.cx + G.ringR + G.beadR + tail + 6; }
-    x = clamp(x, 4, W - w - 4);
-    const y = G.cy - G.r * 0.35 - h / 2;
+    const B = bubbleBox(c, G, GZ.bubble);
+    if (B.y + B.h > B.limit + 0.5) return;       // no room above the shelf at all: skip rather than cover a jar
+    const x = B.x, y = B.y, w = B.w, h = B.h, fs = B.fs, tail = B.tail, right = B.right;
+    GZ.lastBubble = { x: x - (right ? 0 : tail), y: y, w: w + tail, h: h };
     const ap = reduced ? 1 : clamp(t / 0.28, 0, 1);
     const sc = reduced ? 1 : 0.55 + 0.45 * easeOutBack(ap);
     const a = t > DUR - 0.45 ? (DUR - t) / 0.45 : (reduced ? 1 : clamp(t / 0.12, 0, 1));
-    const ox = right ? x + w + tail : x - tail, oy = y + h / 2;
-    const stroke = GZ.bubbleLow ? PAL.error : PAL.accent;
+    const ox = right ? x + w + tail : x - tail, oy = clamp(G.cy, y + h * 0.3, y + h * 0.7);
+    const stroke = GZ.bubbleLow ? PAL.error : PAL.gold;
     c.save(); c.globalAlpha = a; c.translate(ox, oy); c.scale(sc, sc); c.translate(-ox, -oy);
     // one path: rounded box with the tail on the side that faces Granny
     const rad = h * 0.42, th = fs * 0.36, x1 = x + w, y1 = y + h;
@@ -1161,10 +1542,12 @@
     c.lineTo(x + rad, y1); c.quadraticCurveTo(x, y1, x, y1 - rad);
     if (!right) { c.lineTo(x, oy + th); c.lineTo(x - tail, oy + th * 0.15); c.lineTo(x, oy - th); }
     c.lineTo(x, y + rad); c.quadraticCurveTo(x, y, x + rad, y); c.closePath();
-    c.fillStyle = rgbStr(PAL.panel, 0.97); c.fill();
-    c.strokeStyle = rgbStr(stroke); c.lineWidth = Math.max(1.5, fs * 0.1); c.lineJoin = 'round'; c.stroke();
-    c.fillStyle = rgbStr(textOn(PAL.panel)); c.textBaseline = 'middle'; c.textAlign = 'center';
-    c.font = font; c.fillText(GZ.bubble, x + w / 2, y + h / 2 + fs * 0.04);
+    const bg2 = c.createLinearGradient(0, y, 0, y1);
+    bg2.addColorStop(0, rgbStr(lighten(PAL.panel, 0.12), 0.98)); bg2.addColorStop(1, rgbStr(darken(PAL.panel, 0.25), 0.98));
+    c.fillStyle = bg2; c.fill();
+    c.strokeStyle = rgbStr(stroke); c.lineWidth = Math.max(1.5, fs * 0.12); c.lineJoin = 'round'; c.stroke();
+    c.fillStyle = rgbStr(PAL.text); c.textBaseline = 'middle'; c.textAlign = 'center';
+    c.font = B.font; c.fillText(GZ.bubble, x + w / 2, y + h / 2 + fs * 0.04);
     c.restore();
   }
 
@@ -1178,10 +1561,11 @@
   function drawShelf(c, T) {
     if (!shelf || !L) return;
     const d = L.d, jw = L.jw, jh = L.jh, pad = SPR.pad, DUR = D();
-    // planks (deep blue-black, never brown)
+    // ornate shelves (cached sprites)
     for (const s of L.shelves) {
-      c.fillStyle = rgbStr(mix(PAL.sil, PAL.mid, 0.18)); c.beginPath(); rr(c, s.x0, s.y - 1, s.x1 - s.x0, d * 0.2, d * 0.06); c.fill();
-      c.fillStyle = 'rgba(190,230,236,0.28)'; c.fillRect(s.x0 + 3, s.y - 1, s.x1 - s.x0 - 6, 1.2);
+      const sp = SPR.shelf && SPR.shelf[Math.round(s.x1 - s.x0)];
+      if (sp) c.drawImage(sp.c, s.x0 - sp.ox, s.y - 1 - sp.oy, sp.w, sp.h);
+      else { c.fillStyle = '#17c6c0'; c.beginPath(); rr(c, s.x0, s.y - 1, s.x1 - s.x0, d * 0.22, d * 0.06); c.fill(); }
     }
     const n = Math.min(shelf.jars.length, L.jars.length, MAXJ);
     for (let j = 0; j < n; j++) {
@@ -1191,8 +1575,8 @@
       let flashP = -1;
       if (fx.flashT[j] >= 0) { flashP = (T - fx.flashT[j]) / DUR.flash; if (flashP >= 1) { fx.flashT[j] = -1; flashP = -1; } else if (!reduced) ox = Math.sin(flashP * 34) * 4 * (1 - flashP); }
       if (fx.spawnT[j] >= 0) { const p = (T - fx.spawnT[j]) / DUR.spawn; if (p >= 1) fx.spawnT[j] = -1; else { alpha = clamp(p, 0, 1); sc = 0.8 + 0.2 * easeOut(p); } }
-      // completion: cork drops, jar brightens and lifts, then settles
-      let done = st.done, glowBoost = 0, corkDrop = 0;
+      // completion: a flash of white light, the gold lid drops on, the jar lifts and glows hard, then settles
+      let done = st.done, glowBoost = 0, corkDrop = 0, cflash = 0;
       if (fx.cStart[j] >= 0) {
         const tt = T - fx.cStart[j];
         if (tt < 0) done = false;
@@ -1201,6 +1585,7 @@
           if (p >= 1) fx.cStart[j] = -1;
           else if (reduced) glowBoost = 1 - p;
           else {
+            cflash = Math.max(0, 1 - tt / 0.35);
             corkDrop = 1 - easeOutBack(clamp(p / 0.2, 0, 1));
             glowBoost = Math.sin(clamp(p / 0.7, 0, 1) * Math.PI);
             const lp = p < 0.6 ? easeInOut(clamp((p - 0.12) / 0.46, 0, 1)) : 1 - easeInOut((p - 0.6) / 0.4);
@@ -1210,18 +1595,37 @@
       }
       const x = J.x + ox, y = J.y + oy;
       if (alpha < 1 || sc !== 1) { c.save(); c.globalAlpha = alpha; c.translate(J.cx, J.bottom); c.scale(sc, sc); c.translate(-J.cx, -J.bottom); }
-      // done glow behind the glass
       const items = st.items, cnt = Math.max(0, items.length - fx.hidden[j]);
+      const isSel = selected === j;
+      // halos behind the glass: the finished jar's colour + gold, or turquoise for the lifted jar
       if (done && items.length) {
         const gcol = items[0].c | 0;
+        const pulse = reduced ? 1 : 0.85 + 0.15 * Math.sin(T * 2.2 + j);
+        c.globalCompositeOperation = 'lighter';
+        c.globalAlpha = alpha * (0.6 + 0.4 * glowBoost) * pulse;
+        if (SPR.glow[gcol]) c.drawImage(SPR.glow[gcol].c, J.cx + ox - jw * 1.25, y + jh * 0.5 - jh * 0.8, jw * 2.5, jh * 1.6);
         c.globalAlpha = alpha * (0.55 + 0.45 * glowBoost);
-        if (SPR.glow[gcol]) c.drawImage(SPR.glow[gcol].c, J.cx + ox - jw * 1.1, y + jh * 0.5 - jh * 0.75, jw * 2.2, jh * 1.5);
-        c.globalAlpha = alpha;
+        if (SPR.jarAuraGold) c.drawImage(SPR.jarAuraGold.c, x - pad, y - pad, SPR.jarAuraGold.w, SPR.jarAuraGold.h);
+        c.globalCompositeOperation = 'source-over'; c.globalAlpha = alpha;
+      } else if (isSel && SPR.jarAura) {
+        c.globalCompositeOperation = 'lighter';
+        c.globalAlpha = alpha * (reduced ? 0.8 : 0.65 + 0.3 * Math.sin(T * 5));
+        c.drawImage(SPR.jarAura.c, x - pad, y - pad, SPR.jarAura.w, SPR.jarAura.h);
+        c.globalCompositeOperation = 'source-over'; c.globalAlpha = alpha;
       }
       c.drawImage(SPR.jarBack.c, x - pad, y - pad, SPR.jarBack.w, SPR.jarBack.h);
-      // fireflies: all glows first, then all cores, so no glow ever sits over a glyph
-      const run = (selected === j) ? topRunLen(st) : 0;
+      // light inside the glass: turquoise when it holds fireflies, the firefly colour when finished
+      if (cnt > 0 && SPR.innerGlow) {
+        const ig = SPR.innerGlow, topY = slotY(J, cnt - 1) + oy, midY = (topY + J.bottom + oy) / 2;
+        c.globalCompositeOperation = 'lighter';
+        c.globalAlpha = alpha * (done ? 0.5 : (isSel ? 0.55 : 0.32));
+        c.drawImage(ig.c, J.cx + ox - jw * 0.62, midY - (J.bottom + oy - topY) * 0.75, jw * 1.24, (J.bottom + oy - topY) * 1.5);
+        c.globalCompositeOperation = 'source-over'; c.globalAlpha = alpha;
+      }
+      // fireflies: all glows first (added light), then all cores, so no glow ever sits over a glyph
+      const run = isSel ? topRunLen(st) : 0;
       for (let pass = 0; pass < 2; pass++) {
+        if (pass === 0) c.globalCompositeOperation = 'lighter';
         for (let i = 0; i < cnt && i < MAXCAP; i++) {
           const it = items[i];
           const bob = reduced || done ? 0 : Math.sin(T * 1.7 + j * 1.9 + i * 1.1) * d * 0.035;
@@ -1233,10 +1637,9 @@
           const hot = i >= cnt - run;
           if (pass === 0) {
             if (asleep || wp <= 0) continue;
-            const fl = reduced ? 0.9 : (0.78 - 0.16 * GZ.drowsy) + (0.22 + 0.16 * GZ.drowsy) * Math.sin(GZ.flPhase + i * 2.3 + j * 0.7);
-            c.globalAlpha = alpha * wp * (done ? 0.9 : fl) * (hot ? 1 : 1);
-            blitC(c, SPR.glow[it.c], fxp, fy, hot ? 1.35 : (done ? 1.1 : 1));
-            c.globalAlpha = alpha;
+            const fl = reduced ? 0.85 : (0.7 - 0.16 * GZ.drowsy) + (0.3 + 0.16 * GZ.drowsy) * Math.sin(GZ.flPhase + i * 2.3 + j * 0.7);
+            c.globalAlpha = alpha * wp * (done ? 0.75 + 0.25 * glowBoost : fl) * (hot ? 1 : 0.85);
+            blitC(c, SPR.glow[it.c], fxp, fy, hot ? 1.4 : (done ? 1.05 : 0.95));
           } else {
             if (asleep) { blitC(c, SPR.sleep, fxp, fy, 1); continue; }
             if (wp < 1) {
@@ -1246,8 +1649,31 @@
             } else blitC(c, SPR.core[it.c], fxp, fy - (hot ? d * 0.06 : 0), 1);
           }
         }
+        if (pass === 0) { c.globalCompositeOperation = 'source-over'; c.globalAlpha = alpha; }
+      }
+      // a tiny twinkle that wanders over the fireflies (one per jar at a time)
+      if (!reduced && cnt > 0 && !slowIdle) {
+        const ph = (T * 0.55 + j * 0.37) % 1, i = Math.floor(((T * 0.55 + j * 0.37) | 0) * 7.3 + j * 3) % cnt;
+        if (ph < 0.3 && !items[i].s) {
+          const k = Math.sin(ph / 0.3 * Math.PI);
+          c.globalCompositeOperation = 'lighter'; c.globalAlpha = alpha * k;
+          blitC(c, SPR.spark[10], J.cx + ox + d * 0.22, slotY(J, i) + oy - d * 0.24, d * 0.011 * (0.6 + 0.4 * k));
+          c.globalCompositeOperation = 'source-over'; c.globalAlpha = alpha;
+        }
       }
       c.drawImage(SPR.jarFront.c, x - pad, y - pad, SPR.jarFront.w, SPR.jarFront.h);
+      // a sweep of light across the glass now and then (more often on finished jars)
+      if (!reduced && SPR.sheen && !slowIdle) {
+        const per = done ? 3.4 : 7.5, sp = ((T + j * 1.37) % per) / 0.9;
+        const sweep = cflash > 0 ? 1 - cflash : sp;
+        if (sweep >= 0 && sweep < 1) {
+          c.save(); jarPath(c, x, y, jw, jh, d); c.closePath(); c.clip();
+          c.globalCompositeOperation = 'lighter'; c.globalAlpha = alpha * (done ? 0.75 : 0.45) * Math.sin(sweep * Math.PI);
+          const sx = x - SPR.sheen.w + (jw + SPR.sheen.w) * easeInOut(sweep);
+          c.translate(sx + SPR.sheen.w / 2, y + jh / 2); c.rotate(0.35); c.drawImage(SPR.sheen.c, -SPR.sheen.w / 2, -SPR.sheen.h / 2, SPR.sheen.w, SPR.sheen.h);
+          c.restore();
+        }
+      }
       // frosted lid while locked, popping off when unlocked
       let lidP = -1;
       if (fx.uStart[j] >= 0) { lidP = (T - fx.uStart[j]) / DUR.unlock; if (lidP >= 1) { fx.uStart[j] = -1; lidP = -1; } }
@@ -1263,11 +1689,33 @@
         c.globalAlpha = alpha;
       }
       if (done) {
-        const cy = y - d * 0.2 - corkDrop * d * 0.9;
-        c.drawImage(SPR.cork.c, J.cx + ox - SPR.cork.w / 2, cy, SPR.cork.w, SPR.cork.h);
+        const lidY = y - d * 0.3 - corkDrop * d * 0.9;
+        c.drawImage(SPR.cork.c, J.cx + ox - SPR.cork.w / 2, lidY, SPR.cork.w, SPR.cork.h);
+        // the knob is a little firefly of the jar's colour
+        if (items.length && SPR.core[items[0].c | 0]) {
+          const kc = items[0].c | 0;
+          c.globalCompositeOperation = 'lighter'; c.globalAlpha = alpha * 0.8; blitC(c, SPR.glow[kc], J.cx + ox, lidY + 3, 0.42); c.globalCompositeOperation = 'source-over'; c.globalAlpha = alpha;
+          blitC(c, SPR.core[kc], J.cx + ox, lidY + 3, 0.3);
+        }
+        // sparkles that twinkle around a finished jar
+        if (!reduced) {
+          c.globalCompositeOperation = 'lighter';
+          for (let k = 0; k < 3; k++) {
+            const ph = (T * 0.8 + k / 3 + j * 0.21) % 1, a2 = Math.sin(ph * Math.PI);
+            const ang = (j * 2.1 + k * 2.4 + Math.floor(T * 0.8 + k / 3 + j * 0.21) * 1.7) % TAU;
+            c.globalAlpha = alpha * a2;
+            blitC(c, SPR.spark[k === 1 ? 7 : 10], J.cx + ox + Math.cos(ang) * jw * 0.62, y + jh * 0.5 + Math.sin(ang) * jh * 0.42, d * 0.013 * (0.5 + a2));
+          }
+          c.globalCompositeOperation = 'source-over'; c.globalAlpha = alpha;
+        }
+      }
+      if (cflash > 0 && SPR.jarFlash) {
+        c.globalCompositeOperation = 'lighter'; c.globalAlpha = alpha * cflash * 0.75;
+        c.drawImage(SPR.jarFlash.c, x - pad, y - pad, SPR.jarFlash.w, SPR.jarFlash.h);
+        c.globalCompositeOperation = 'source-over'; c.globalAlpha = alpha;
       }
       if (flashP >= 0) {
-        c.globalAlpha = alpha * 0.42 * (1 - flashP);
+        c.globalAlpha = alpha * 0.45 * (1 - flashP);
         c.fillStyle = rgbStr(PAL.error);
         jarPath(c, x, y, jw, jh, d); c.closePath(); c.fill();
         c.globalAlpha = alpha;
@@ -1287,47 +1735,80 @@
     for (let i = 0; i < FL.length; i++) {
       const f = FL[i]; if (!f.on) continue;
       const p = clamp((T - f.t0) / f.dur, 0, 1);
+      c.globalCompositeOperation = 'lighter';
       if (p > 0) {
-        for (let k = 3; k >= 1; k--) {
-          const tp = p - k * 0.09; if (tp <= 0) continue;
+        for (let k = 4; k >= 1; k--) {
+          const tp = p - k * 0.08; if (tp <= 0) continue;
           flierPos(f, tp, _pt);
-          c.globalAlpha = 0.5 - k * 0.12; blitC(c, SPR.glow[f.c], _pt[0], _pt[1], 0.55 - k * 0.08);
+          c.globalAlpha = 0.6 - k * 0.12; blitC(c, SPR.glow[f.c], _pt[0], _pt[1], 0.6 - k * 0.09);
         }
       }
       flierPos(f, p, _pt);
-      c.globalAlpha = 1; blitC(c, SPR.glow[f.c], _pt[0], _pt[1], 1.1);
+      c.globalAlpha = 1; blitC(c, SPR.glow[f.c], _pt[0], _pt[1], 1.25);
+      c.globalCompositeOperation = 'source-over';
       blitC(c, SPR.core[f.c], _pt[0], _pt[1], 1);
+      // sparkle trail
+      if (!reduced && p > 0 && p < 1 && T - (f.ls || 0) > 0.035) {
+        f.ls = T;
+        const q = allocP();
+        if (q) { q.on = true; q.kind = 4; q.c = (i % 3) ? f.c : 10; q.t0 = T; q.dur = 0.45; q.x0 = _pt[0] + (Math.sin(T * 91 + i) * 0.5) * L.d * 0.4; q.y0 = _pt[1]; q.vx = Math.sin(T * 37 + i) * L.d * 0.3; q.vy = L.d * 0.5; q.size = 0.32; }
+      }
     }
     c.globalAlpha = 1;
   }
 
   function drawParticles(c, T) {
+    c.globalCompositeOperation = 'lighter';
     for (let i = 0; i < PT.length; i++) {
       const p = PT[i]; if (!p.on) continue;
-      const q = clamp((T - p.t0) / p.dur, 0, 1);
       if (T < p.t0) continue;
+      const q = clamp((T - p.t0) / p.dur, 0, 1);
       let x, y, a, s;
       if (p.kind === 1) {          // released firefly drifting to a window
         const e = easeInOut(q), b = 1 - e;
         x = b * b * p.x0 + 2 * b * e * p.cx + e * e * p.tx + Math.sin(q * 9 + p.ph) * 6 * (1 - q);
         y = b * b * p.y0 + 2 * b * e * p.cy + e * e * p.ty;
         a = q > 0.85 ? (1 - q) / 0.15 : 1; s = p.size * (1 - q * 0.4);
-        c.globalAlpha = a; blitC(c, SPR.glow[p.c], x, y, s * 1.2);
-        blitC(c, SPR.core[p.c], x, y, s * 0.55);
-      } else if (p.kind === 2) {   // celebration
+        c.globalAlpha = a; blitC(c, SPR.glow[p.c], x, y, s * 1.3);
+        c.globalCompositeOperation = 'source-over'; blitC(c, SPR.core[p.c], x, y, s * 0.55); c.globalCompositeOperation = 'lighter';
+      } else if (p.kind === 2) {   // celebration: fireflies rising from the shelf
         const e = easeOut(q);
         x = p.x0 + p.vx * e + Math.sin(q * 7 + p.ph) * 10; y = p.y0 - p.vy * e;
         a = Math.sin(q * Math.PI); s = p.size;
         c.globalAlpha = a; blitC(c, SPR.glow[p.c], x, y, s);
-        blitC(c, SPR.core[p.c], x, y, s * 0.42);
+        c.globalCompositeOperation = 'source-over'; blitC(c, SPR.core[p.c], x, y, s * 0.42); c.globalCompositeOperation = 'lighter';
       } else if (p.kind === 3) {   // window pop
         c.globalAlpha = (1 - q) * 0.9; blitC(c, SPR.gold, p.x0, p.y0, (0.4 + q * 0.8) * p.size);
-      } else if (p.kind === 4) {   // wake sparkle
-        x = p.x0 + p.vx * easeOut(q); y = p.y0 + p.vy * easeOut(q);
-        c.globalAlpha = 1 - q; c.fillStyle = '#ffffff'; c.fillRect(x - 1, y - 1, 2, 2);
+      } else if (p.kind === 4) {   // sparkle burst
+        const e = easeOut(q);
+        x = p.x0 + p.vx * e; y = p.y0 + p.vy * e;
+        c.globalAlpha = 1 - q * q; blitC(c, SPR.spark[p.c | 0] || SPR.spark[10], x, y, (p.size || 0.3) * (1 - 0.5 * q));
+      } else if (p.kind === 5) {   // shockwave ring
+        const e = easeOut(q), r = p.size * (0.15 + 0.85 * e);
+        c.globalAlpha = (1 - q) * 0.8; c.strokeStyle = rgbStr(spcol(p.c | 0)); c.lineWidth = Math.min(5, Math.max(1, p.size * 0.05 * (1 - q) + 1));
+        c.beginPath(); c.arc(p.x0, p.y0, r, 0, TAU); c.stroke();
+        c.globalAlpha = (1 - q) * 0.5; c.strokeStyle = '#ffffff'; c.lineWidth = 1; c.beginPath(); c.arc(p.x0, p.y0, r * 0.92, 0, TAU); c.stroke();
+      } else if (p.kind === 6) {   // firework spark with gravity and a short tail
+        const tt = q * p.dur, g = H * 0.16;
+        x = p.x0 + p.vx * (1 - Math.exp(-2.2 * tt)) / 2.2; y = p.y0 + p.vy * (1 - Math.exp(-2.2 * tt)) / 2.2 + 0.5 * g * tt * tt;
+        a = q < 0.7 ? 1 : (1 - q) / 0.3;
+        const tw2 = q > 0.45 ? 0.6 + 0.4 * Math.sin(tt * 40 + p.ph) : 1;
+        const t2 = Math.max(0, tt - 0.06), x2 = p.x0 + p.vx * (1 - Math.exp(-2.2 * t2)) / 2.2, y2 = p.y0 + p.vy * (1 - Math.exp(-2.2 * t2)) / 2.2 + 0.5 * g * t2 * t2;
+        if (q < 0.5) { c.globalAlpha = a * 0.5; blitC(c, SPR.bloom[p.c | 0], x2, y2, p.size * 0.6); }
+        c.globalAlpha = a * tw2; blitC(c, SPR.bloom[p.c | 0], x, y, p.size);
+      } else if (p.kind === 7) {   // sparkle rain
+        x = p.x0 + Math.sin(q * 6 + p.ph) * 12; y = p.y0 + p.vy * q;
+        a = (q < 0.15 ? q / 0.15 : 1) * (q > 0.75 ? (1 - q) / 0.25 : 1) * (0.6 + 0.4 * Math.sin(q * 30 + p.ph));
+        c.globalAlpha = a; blitC(c, SPR.spark[p.c | 0], x, y, p.size);
+      } else if (p.kind === 8) {   // sunburst
+        const e = easeOut(q);
+        c.globalAlpha = (q < 0.2 ? q / 0.2 : 1 - (q - 0.2) / 0.8) * 0.8;
+        c.save(); c.translate(p.x0, p.y0); c.rotate(p.ph + q * 0.8); const z = p.size * (0.4 + 0.6 * e); c.drawImage(SPR.rays.c, -z / 2, -z / 2, z, z); c.restore();
+      } else if (p.kind === 10) {  // flash of soft light (size = diameter in px)
+        c.globalAlpha = (q < 0.12 ? q / 0.12 : 1) * (1 - q) * (1 - q); blitC(c, SPR.halo[p.c | 0], p.x0, p.y0, p.size / 64 * (0.6 + 0.6 * easeOut(q)));
       }
     }
-    c.globalAlpha = 1;
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
   }
 
   function drawHand(c, T) {
@@ -1399,7 +1880,39 @@
     for (let k = 0; k < 10; k++) {
       const p = allocP(); if (!p) return;
       const a = r() * TAU, v = L.d * (0.6 + r() * 0.8);
-      p.on = true; p.kind = 4; p.t0 = T; p.dur = 0.5 + r() * 0.3; p.x0 = J.cx; p.y0 = J.y + L.d * 0.4; p.vx = Math.cos(a) * v; p.vy = Math.sin(a) * v;
+      p.on = true; p.kind = 4; p.c = k % 2 ? col : 7; p.size = 0.35; p.t0 = T; p.dur = 0.5 + r() * 0.3; p.x0 = J.cx; p.y0 = J.y + L.d * 0.4; p.vx = Math.cos(a) * v; p.vy = Math.sin(a) * v;
+    }
+  }
+
+  function addP(kind, t0, dur, x0, y0, c, size) {
+    const p = allocP(); if (!p) return null;
+    p.on = true; p.kind = kind; p.t0 = t0; p.dur = dur; p.x0 = x0; p.y0 = y0; p.c = c; p.size = size; p.vx = 0; p.vy = 0; p.ph = 0;
+    return p;
+  }
+  // a firefly landing in a jar: a small flash and a few sparks at its slot
+  function spawnLand(x, y, col, T) {
+    if (reduced) return;
+    addP(10, T, 0.32, x, y, col, L.d * 2.2);
+    for (let q = 0; q < 4; q++) {
+      const a = -Math.PI / 2 + (q - 1.5) * 0.7, v = L.d * (0.7 + 0.2 * q);
+      const p = addP(4, T, 0.4, x, y - L.d * 0.2, q % 2 ? col : 10, 0.3); if (p) { p.vx = Math.cos(a) * v; p.vy = Math.sin(a) * v; }
+    }
+  }
+  // a jar finished: white flash (drawn on the jar), shockwave, sunburst and a spray of sparkles in its colour
+  function spawnComplete(j, T) {
+    if (reduced || !L || !L.jars[j] || !shelf) return;
+    const J = L.jars[j], st = shelf.jars[j], col = st && st.items.length ? st.items[0].c | 0 : 7;
+    const cx = J.cx, cy = J.y + L.jh * 0.45;
+    addP(10, T, 0.55, cx, cy, col, L.jh * 1.5);
+    addP(10, T, 0.3, cx, cy, 10, L.jw * 1.6);
+    let p = addP(8, T, 0.9, cx, cy, 7, L.jh * 2.4); if (p) p.ph = j;
+    addP(5, T, 0.55, cx, cy, 7, L.jh * 0.85);
+    addP(5, T + 0.08, 0.6, cx, cy, col, L.jh * 1.1);
+    const r = rng((j + 3) * 131 + (T * 1000 | 0));
+    for (let k = 0; k < 22; k++) {
+      const a = r() * TAU, v = L.d * (1.6 + r() * 2.2);
+      p = addP(k % 3 ? 4 : 6, T + r() * 0.06, 0.55 + r() * 0.35, cx + (r() - 0.5) * L.jw * 0.6, cy + (r() - 0.5) * L.jh * 0.6, k % 4 === 0 ? 7 : (k % 4 === 1 ? 10 : col), k % 3 ? 0.42 + r() * 0.3 : 0.45);
+      if (p) { p.vx = Math.cos(a) * v; p.vy = Math.sin(a) * v - L.d * 0.8; p.ph = r() * TAU; }
     }
   }
 
@@ -1530,8 +2043,11 @@
             f.x0 = A.cx; f.y0 = slotY(A, srcLen - 1 - k) - liftA - L.d * 0.06;
             f.x1 = B.cx; f.y1 = slotY(B, dstLen - n + k);
             f.cx = (f.x0 + f.x1) / 2; f.cy = Math.min(f.y0, f.y1, A.y - liftA, B.y) - Math.max(L.d * 1.1, Math.abs(f.x1 - f.x0) * 0.3);
-            f.t0 = T + k * DUR.stag; f.dur = DUR.pour;
+            f.t0 = T + k * DUR.stag; f.dur = DUR.pour; f.ls = 0;
+            spawnLand(f.x1, f.y1, colour, f.t0 + f.dur);
           }
+          // lift-off puff of sparkles at the source jar's mouth
+          if (!reduced) for (let q = 0; q < 5; q++) { const pp = addP(4, T, 0.4, A.cx, A.y - liftA, q % 2 ? colour : 8, 0.3); if (pp) { const a = -Math.PI / 2 + (q - 2) * 0.5; pp.vx = Math.cos(a) * L.d * 0.9; pp.vy = Math.sin(a) * L.d * 0.9; } }
           pourEnd = T + (n - 1) * DUR.stag + DUR.pour; end = Math.max(end, pourEnd);
         }
       }
@@ -1543,20 +2059,26 @@
             const st = T + (reduced ? 0 : 0.08);
             fx.wake[j * MAXCAP + i] = st; end = Math.max(end, st + DUR.wake);
             if (!reduced) {
-              for (let q = 0; q < 6; q++) { const pp = allocP(); if (!pp) break; const ang = q / 6 * TAU, v = L.d * 0.55; pp.on = true; pp.kind = 4; pp.t0 = st; pp.dur = 0.45; pp.x0 = L.jars[j].cx; pp.y0 = slotY(L.jars[j], i); pp.vx = Math.cos(ang) * v; pp.vy = Math.sin(ang) * v; }
+              for (let q = 0; q < 6; q++) { const pp = allocP(); if (!pp) break; const ang = q / 6 * TAU, v = L.d * 0.55; pp.on = true; pp.kind = 4; pp.c = q % 2 ? 8 : 10; pp.size = 0.3; pp.t0 = st; pp.dur = 0.45; pp.x0 = L.jars[j].cx; pp.y0 = slotY(L.jars[j], i); pp.vx = Math.cos(ang) * v; pp.vy = Math.sin(ang) * v; }
             }
           }
         }
-        if (next.jars[j].done && !prev.jars[j].done) { fx.cStart[j] = pourEnd; end = Math.max(end, pourEnd + DUR.complete); }
+        if (next.jars[j].done && !prev.jars[j].done) { fx.cStart[j] = pourEnd; end = Math.max(end, pourEnd + DUR.complete); spawnComplete(j, pourEnd); }
         if (prev.jars[j].locked && !next.jars[j].locked) { fx.uStart[j] = pourEnd + (reduced ? 0 : 0.12); end = Math.max(end, fx.uStart[j] + DUR.unlock); }
       }
       animUntil = Math.max(animUntil, end + 0.05);
       dirty = true;
-      if (end <= T + 0.001) return Promise.resolve();
-      return new Promise(res => {
+      // Build 3: .landed resolves the moment the poured fireflies land (the last jar is full),
+      // so the win celebration can start then instead of after the jar-complete animation.
+      const landedMs = Math.max(0, (pourEnd - T) * 1000);
+      const landed = landedMs < 1 ? Promise.resolve() : new Promise(res => setTimeout(res, landedMs));
+      if (end <= T + 0.001) { const done = Promise.resolve(); done.landed = landed; return done; }
+      const all = new Promise(res => {
         pending = { end: end, res: res };
         pendingTimer = setTimeout(() => { if (pending) finishAll(); }, (end - T) * 1000 + 700);
       });
+      all.landed = landed;
+      return all;
     },
     setSelected(j) { selected = (j === null || j === undefined || j < 0) ? null : j; dirty = true; },
     // setGauge({movesLeft, budget, pulse}) : beads = moves left out of the budget (one bead per move up to 40, then
@@ -1586,7 +2108,7 @@
           if (g.pulse && !reduced) {
             GZ.popT[i] = T;
             beadPos(i, _bp);
-            for (let q = 0; q < 6; q++) { const pp = allocP(); if (!pp) break; const ang = q / 6 * TAU + 0.3, v = L.tg.granny.beadR * 4.5; pp.on = true; pp.kind = 4; pp.t0 = T; pp.dur = 0.5; pp.x0 = _bp[0]; pp.y0 = _bp[1]; pp.vx = Math.cos(ang) * v; pp.vy = Math.sin(ang) * v - v * 0.4; }
+            for (let q = 0; q < 6; q++) { const pp = allocP(); if (!pp) break; const ang = q / 6 * TAU + 0.3, v = L.tg.granny.beadR * 4.5; pp.on = true; pp.kind = 4; pp.c = q % 2 ? 7 : 10; pp.size = 0.26; pp.t0 = T; pp.dur = 0.5; pp.x0 = _bp[0]; pp.y0 = _bp[1]; pp.vx = Math.cos(ang) * v; pp.vy = Math.sin(ang) * v - v * 0.4; }
             const pg = allocP(); if (pg) { pg.on = true; pg.kind = 3; pg.x0 = _bp[0]; pg.y0 = _bp[1]; pg.t0 = T; pg.dur = 0.55; pg.c = 0; pg.size = L.tg.granny.beadR * 0.16; }
           }
         }
@@ -1616,30 +2138,67 @@
     onJarTap(fn) { tapFn = typeof fn === 'function' ? fn : null; },
     jarAt: jarAt,
     flash(j) { if (typeof j === 'number' && j >= 0 && j < MAXJ) { fx.flashT[j] = nowS(); animUntil = Math.max(animUntil, fx.flashT[j] + D().flash); dirty = true; } },
+    // celebrateWin(): starts the instant it is called (ui calls it as the last firefly lands): a flash of light from
+    // the shelf, a sunburst, shockwaves, firework bursts in the level's firefly colours, rising fireflies and a
+    // sparkle rain. The promise resolves after about 1.25 s; the sparkles finish behind the win dialog.
     celebrateWin() {
       const T = nowS();
-      if (reduced) { animUntil = T + 0.3; dirty = true; return new Promise(res => setTimeout(res, 300)); }
+      if (layoutDirty || !L) layout();
+      const sh = L && L.shelves.length ? L.shelves[L.shelves.length - 1] : null;
+      winX = W / 2;
+      winY = (scene !== 'home' && L && L.jars.length) ? (Math.min(...L.jars.map(J => J.y)) + (sh ? sh.y : H * 0.6)) / 2 : H * 0.6;
+      if (reduced) {
+        // no flashing or big motion: a gentle gold glow on the shelf fades in and out
+        animUntil = T + 0.3; dirty = true; return new Promise(res => setTimeout(res, 300));
+      }
+      winT0 = T;
       const cols = [];
       if (shelf && shelf.totals) shelf.totals.forEach((v, i) => { if (v > 0) cols.push(i); });
       if (!cols.length) for (let i = 0; i < 7; i++) cols.push(i);
       const r = rng((T * 1000) | 0);
-      const baseY = scene === 'home' ? H * 0.72 : H - insets.bottom * 0.5;
-      let end = T;
-      for (let k = 0; k < 42; k++) {
-        const p = allocP(); if (!p) break;
-        p.on = true; p.kind = 2; p.c = cols[k % cols.length]; p.t0 = T + r() * 0.45; p.dur = 1.3 + r() * 0.7;
-        p.x0 = W * (0.06 + r() * 0.88); p.y0 = baseY + (r() - 0.5) * 30;
-        p.vx = (r() - 0.5) * 60; p.vy = H * (0.25 + r() * 0.3); p.size = 0.4 + r() * 0.3; p.ph = r() * TAU;
-        end = Math.max(end, p.t0 + p.dur);
+      const big = Math.max(W, H);
+      addP(10, T, 0.45, winX, winY, 7, Math.min(W, H) * 0.8);
+      addP(5, T, 0.7, winX, winY, 7, big * 0.55);
+      addP(5, T + 0.1, 0.8, winX, winY, 8, big * 0.75);
+      addP(5, T + 0.2, 0.9, winX, winY, 9, big * 0.95);
+      // fireworks: the first bursts right away, the rest follow quickly
+      const top = insets.top + 20, bot = Math.max(top + 60, winY);
+      const lite = emaMs > 6;          // a slow device gets a lighter (still immediate) show
+      const bursts = [[0, 0.5, 0.42], [0.08, 0.2, 0.3], [0.16, 0.8, 0.28], [0.32, 0.32, 0.55], [0.44, 0.7, 0.5], [0.62, 0.5, 0.18], [0.82, 0.18, 0.6]].slice(0, lite ? 4 : 7);
+      bursts.forEach((bz, bi) => {
+        const bx = W * bz[1] + (r() - 0.5) * W * 0.08, by = top + (bot - top) * bz[2];
+        const col = cols[bi % cols.length], col2 = cols[(bi + 2) % cols.length];
+        addP(10, T + bz[0], 0.4, bx, by, col, Math.min(W, H) * 0.5);
+        addP(5, T + bz[0], 0.5, bx, by, col, Math.min(W, H) * 0.2);
+        const N = lite ? 14 : 22, v0 = Math.min(W, H) * (0.55 + r() * 0.25);
+        for (let k = 0; k < N; k++) {
+          const a = k / N * TAU + r() * 0.2, v = v0 * (0.75 + r() * 0.35);
+          const p = addP(6, T + bz[0], 1.0 + r() * 0.5, bx, by, k % 5 === 0 ? 10 : (k % 2 ? col : col2), 0.42 + r() * 0.25);
+          if (p) { p.vx = Math.cos(a) * v; p.vy = Math.sin(a) * v; p.ph = r() * TAU; }
+        }
+      });
+      // fireflies rising from the shelf
+      for (let k = 0; k < (lite ? 10 : 20); k++) {
+        const p = addP(2, T + r() * 0.1, 1.2 + r() * 0.7, W * (0.08 + r() * 0.84), winY + (r() - 0.2) * 60, cols[k % cols.length], 0.45 + r() * 0.35);
+        if (p) { p.vx = (r() - 0.5) * 70; p.vy = H * (0.3 + r() * 0.35); p.ph = r() * TAU; }
       }
-      animUntil = Math.max(animUntil, end); dirty = true;
-      return new Promise(res => setTimeout(res, (end - T) * 1000));
+      // sparkle rain from the top
+      for (let k = 0; k < (lite ? 20 : 42); k++) {
+        const p = addP(7, T + r() * 1.0, 1.1 + r() * 0.8, r() * W, insets.top - 10 + r() * 40, [7, 8, 9, 10, 11][k % 5], 0.3 + r() * 0.35);
+        if (p) { p.vy = H * (0.45 + r() * 0.35); p.ph = r() * TAU; }
+      }
+      let end = T;
+      for (let i = 0; i < PT.length; i++) if (PT[i].on) end = Math.max(end, PT[i].t0 + PT[i].dur);
+      animUntil = Math.max(animUntil, end, T + 2.7); dirty = true;
+      return new Promise(res => setTimeout(res, 1250));
     },
     // ---- for tests and the overseer's tools (not part of the contract)
     _raf(ms) { tick(ms / 1000, false); },
     _tick(tSeconds) { tick(tSeconds === undefined ? nowS() : tSeconds, true); },
     _layout() { if (layoutDirty || !L) layout(); return L; },
     _stats() { return stats; },
+    _winT0() { return winT0; },
+    _bubbleBox() { return GZ.bubble ? (GZ.lastBubble || null) : null; },
     _gauge() { return { n: GZ.n, lit: GZ.lit, per: GZ.per, bubble: GZ.bubble, dim: GZ.dim, lid: lidAmt, dawn: dawn, dawnAmt: dawnAmt }; }
   };
 })(globalThis.JL = globalThis.JL || {});

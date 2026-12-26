@@ -2,6 +2,8 @@
 
 Jarlight is a calm night-time sorting puzzle game for phones. Glowing fireflies sit mixed up in glass jars on a shelf. Pour them between jars until every jar holds one colour. Each finished jar lights a window in a little hamlet and brings back the stars.
 
+The game has its own bright, jewel-toned night look, with ornate glass jars and a celebration the moment the last jar fills.
+
 **Play it:** [Jarlight](https://claude.ai/artifact/ARHTMDyoPG2BPjEGRsAr9b). The link is private and opens while you're signed in to Claude. It runs in a phone or desktop browser.
 
 ## How to play
@@ -15,7 +17,7 @@ Jarlight is a calm night-time sorting puzzle game for phones. Glowing fireflies 
 - **Undo** takes back a pour, and **Restart** starts the shelf again.
 - **Spare Jar** adds an empty jar, and **Lantern** wakes the sleeping fireflies so you can see their colours.
 - **Tonight's Sky** is a free daily puzzle that follows the real moon phase, with a result card you can share.
-- **Settings** has sound, music, vibration, reduced motion and seven colour themes.
+- **Settings** has switches for sound, music, vibration and reduced motion.
 
 There are 60 levels and five lanes of the hamlet to light. Progress saves in your browser.
 

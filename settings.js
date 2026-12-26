@@ -1,4 +1,6 @@
-/* Jarlight settings: theme + sound/music/vibration/reduced-motion switches, kept in localStorage. Agent D. */
+/* Jarlight settings: sound/music/vibration/reduced-motion switches, kept in localStorage. Agent D.
+   Build 3: there is no theme picker. 'theme' stays in the saved object for older saves and is always 'jarlight';
+   an old saved value (forest, plum-midnight, ...) is read harmlessly and then ignored. */
 (function (JL) {
   'use strict';
 
@@ -12,7 +14,7 @@
   }
 
   function defaults() {
-    return { theme: 'forest', sound: true, music: true, vibration: true, reducedMotion: prefersReducedMotion() };
+    return { theme: 'jarlight', sound: true, music: true, vibration: true, reducedMotion: prefersReducedMotion() };
   }
 
   function storage() {
