@@ -238,7 +238,7 @@
   // ------------------------------------------------------------------
   // Shared bits
   // ------------------------------------------------------------------
-  let screen = null;       // 'home' | 'level' | 'daily' | 'dailyResult' | 'album' | 'settings' | 'shop'
+  let screen = null;       // 'home' | 'level' | 'daily' | 'dailyResult' | 'album' | 'settings' | 'shop' | 'events'
   let sceneName = null;    // last emitted 'scene'
   let game = null;         // the running shelf, see beginGame
   let skyTimer = null;
@@ -395,7 +395,8 @@
     const st = g.state;
     const left = R('movesLeft', st);
     const jammed = !!R('isJammed', st);
-    const canMore = (typeof left !== 'number' || left > 0) && !jammed;
+    const stuck = jammed || !canFinish(st); // build 4: never sell time on a shelf that can't be finished
+    const canMore = (typeof left !== 'number' || left > 0) && !stuck;
     const have = meta().glimmers;
     const lines = [], buttons = [];
     if (canMore) {
@@ -405,7 +406,7 @@
         sub: (have < price ? 'Not enough: you have ' : 'You have ') + have + ' Glimmers', disabled: have < price,
         keep: true, onClick: () => continueTime(g, price) });
     } else {
-      lines.push(jammed ? 'The night is over, and no pours are left on the shelf.' : 'The night is over, and no moves are left.');
+      lines.push(stuck ? 'The night is over, and this shelf can\u2019t be finished from here.' : 'The night is over, and no moves are left.');
     }
     buttons.push({ id: 'try-again', label: 'Try again', onClick: () => { M('loseLevel', g.def, {}); startLevel(g.def.id); } });
     buttons.push({ id: 'fail-home', label: 'Home', cls: 'btn-quiet', onClick: () => { M('loseLevel', g.def, {}); goHome(); } });
@@ -451,19 +452,26 @@
     add(title, el('span', 'app-name', 'Jarlight'), p ? el('span', 'moon-line', phaseLabel(p)) : null);
     const stats = el('div', 'top-stats'); add(stats, ...countsStats());
 
+    // Build 4: the streak plate and the Events button sit above the notes (Home only, never during play).
+    const ev = M('eventInfo');
+    const topRow = el('div', 'home-top');
+    add(topRow, streakPlate(), btn('events', 'Events', showEvents, { cls: 'events-btn', icon: '\u{1F4C5}', sub: ev ? ev.name : null }));
     const notes = el('div', 'home-notes');
-    const night = moonNight();
-    if (night === 'full') add(notes, el('p', 'note', 'Full Moon Night: Tonight\u2019s Sky pays 2 stars.'));
-    else if (night === 'new') add(notes, el('p', 'note', 'New Moon Night: the darkest sky, the most stars.'));
+    {
+      const nt = tonightNight();
+      if (nt.holiday) add(notes, el('p', 'note', nt.holiday.name + ': Tonight\u2019s Sky pays 2 stars.'));
+      else if (nt.moon === 'full') add(notes, el('p', 'note', 'Full Moon Night: Tonight\u2019s Sky pays 2 stars.'));
+      else if (nt.moon === 'new') add(notes, el('p', 'note', 'New Moon Night: the darkest sky, the most stars.'));
+    }
+    if (ev) add(notes, el('p', 'note', eventLine(ev)));
     {
       const key = todayKey();
       const played = M('dailyPlayed', key);
-      const ds = M('dailyStreak', key) || 0;
-      add(notes, el('p', 'note', 'Tonight\u2019s Sky: ' + (played ? 'played (' + played.moves + ' moves, par ' + played.par + ')' : 'a new puzzle is up') + (ds ? ' \u00b7 streak ' + ds : '')));
+      add(notes, el('p', 'note', 'Tonight\u2019s Sky: ' + (played ? 'played (' + played.moves + ' moves, par ' + played.par + ')' : 'a new puzzle is up')));
     }
     if (s.streak > 0 && s.level >= 11) {
       const fb = M('streakBoosters') || {};
-      add(notes, el('p', 'note', 'Glow streak ' + s.streak + (fb.spare ? ': free Lantern and Spare Jar next level' : fb.lantern ? ': free Lantern next level' : ' (3 first-try wins in a row earn a free Lantern)')));
+      if (fb.lantern) add(notes, el('p', 'note', 'Glow streak ' + s.streak + (fb.spare ? ': free Lantern and Spare Jar next level' : ': free Lantern next level')));
     }
     {
       const seen = s.seenPieces || {};
@@ -482,7 +490,91 @@
     } else {
       mainRow.push(btn('play', 'All ' + count + ' levels done: more soon', null, { cls: 'btn-main grow2', disabled: true }));
     }
-    setBars([title, stats], [notes], null, [mainRow, navBar('home')]);
+    setBars([title, stats], [topRow, notes], null, [mainRow, navBar('home')]);
+  }
+
+  // ------------------------------------------------------------------
+  // Build 4: streaks plate, weekly events, moon and holiday nights
+  // ------------------------------------------------------------------
+  function evNow() { return call('events', 'now') || new Date(); }
+  function tonightNight() { return call('events', 'night', todayKey()) || { holiday: null, moon: moonNight(), special: false }; }
+  function eventLine(ev) {
+    let t = 'This week: ' + ev.name + ' (' + ev.short;
+    if (ev.id === 'festival') t += ', ' + ev.toNext + (ev.toNext === 1 ? ' win' : ' wins') + ' to go';
+    return t + ').';
+  }
+  // The glow streak (first-try wins in a row, from level 11) and the daily streak, on one crafted plate.
+  function streakPlate() {
+    const s = meta();
+    const ds = M('dailyStreak', todayKey()) || 0;
+    const plate = el('div', 'streak-plate');
+    plate.setAttribute('role', 'group');
+    plate.setAttribute('aria-label', 'Streaks: glow streak ' + s.streak + ', daily streak ' + ds);
+    const cell = (cls, icon, label, val, unit) => {
+      const c = el('div', 'streak-cell ' + cls);
+      const ic = el('span', 'streak-icon', icon); ic.setAttribute('aria-hidden', 'true');
+      const v = el('span', 'streak-num');
+      add(v, el('span', 'streak-val', String(val)), unit ? el('span', 'streak-unit', unit) : null);
+      const txt = el('div', 'streak-text');
+      add(txt, el('span', 'streak-label', label), v);
+      add(c, ic, txt);
+      return c;
+    };
+    add(plate,
+      cell('streak-glow', '\u2726', 'Glow streak', s.streak, s.streak === 1 ? 'win' : 'wins'),
+      cell('streak-daily', '\u{1F319}', 'Daily streak', ds, ds === 1 ? 'night' : 'nights'));
+    return plate;
+  }
+  const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function keyDate(k) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(k || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3], 12) : new Date(); }
+  function dayLabel(k) { const d = keyDate(k); return DOW[d.getDay()] + ' ' + d.getDate() + ' ' + MON[d.getMonth()]; }
+  function rangeLabel(a, b) {
+    if (!b || a === b) return dayLabel(a);
+    const da = keyDate(a), db = keyDate(b);
+    return da.getMonth() === db.getMonth() ? da.getDate() + '\u2013' + db.getDate() + ' ' + MON[db.getMonth()] : da.getDate() + ' ' + MON[da.getMonth()] + ' \u2013 ' + db.getDate() + ' ' + MON[db.getMonth()];
+  }
+  function showEvents() {
+    closeDialog(); stopSkyTimer();
+    game = null; screen = 'events';
+    setScene('home', 'home');
+    V('setGauge', null); V('showHand', null);
+    setHamlet();
+    const today = JL.util.dateKey(evNow());
+    const sheet = el('section', 'sheet events-sheet');
+    add(sheet, el('h2', 'sheet-title', 'Events'),
+      el('p', 'sheet-text', 'One event runs each week, Monday to Sunday in your local time. Moon and holiday nights change Tonight\u2019s Sky. Every event is free.'));
+    const info = M('eventInfo');
+    const wks = call('events', 'weeks', evNow(), 4) || [];
+    add(sheet, el('h3', 'sheet-sub', 'This week'));
+    wks.forEach((w, i) => {
+      if (i === 1) add(sheet, el('h3', 'sheet-sub', 'Coming up'));
+      const card = el('article', 'event-card' + (i === 0 ? ' now' : ''));
+      const ic = el('span', 'event-icon', w.icon); ic.setAttribute('aria-hidden', 'true');
+      const txt = el('div', 'event-text');
+      const when = i === 0 ? (w.daysLeft === 0 ? 'Ends tonight' : 'Ends ' + dayLabel(w.end) + ' (' + (w.daysLeft + 1) + ' days left)') : rangeLabel(w.start, w.end);
+      add(txt, el('h4', 'event-name', w.name), el('p', 'event-when', when), el('p', 'event-gives', w.gives));
+      if (i === 0 && info && info.id === 'festival') add(txt, el('p', 'event-progress', 'Wins this week: ' + info.wins + '. Next free Lantern in ' + info.toNext + (info.toNext === 1 ? ' win.' : ' wins.') + (info.lanterns ? ' Lanterns earned: ' + info.lanterns + '.' : '')));
+      add(card, ic, txt);
+      add(sheet, card);
+    });
+    add(sheet, el('h3', 'sheet-sub', 'Moon and holiday nights'), el('p', 'sheet-text dim', 'The next 30 days. Holiday and full moon nights don\u2019t add up; Starfall Week\u2019s extra star does.'));
+    const list = el('div', 'night-list');
+    const ns = call('events', 'nights', evNow(), 30) || [];
+    if (!ns.length) add(list, el('p', 'sheet-text', 'No special nights in the next 30 days.'));
+    for (const n of ns) {
+      const row = el('article', 'night-row night-' + n.kind);
+      const ic = el('span', 'night-icon', n.kind === 'full' ? '\u{1F315}' : n.kind === 'new' ? '\u{1F311}' : '\u2728'); ic.setAttribute('aria-hidden', 'true');
+      const txt = el('div', 'event-text');
+      const isNow = n.start <= today && today <= n.end;
+      add(txt, el('h4', 'event-name', n.name), el('p', 'event-when', (isNow ? 'Tonight \u00b7 ' : '') + rangeLabel(n.start, n.end)), el('p', 'event-gives', n.gives));
+      add(row, ic, txt);
+      add(list, row);
+    }
+    add(sheet, list);
+    const title = el('div', 'top-title'); add(title, el('span', 'app-name', 'Events'));
+    const stats = el('div', 'top-stats'); add(stats, ...countsStats());
+    setBars([homeButton(), title, stats], [sheet], navBar('events'));
   }
 
   function lightTask() {
@@ -701,11 +793,42 @@
       showFail(g);
       return;
     }
-    if (R('isJammed', g.state)) {
+    // Build 4: say so the moment the shelf can no longer be finished, however many moves are left,
+    // not only when no pour is left (Joshua was stuck on level 25 with one pour that led nowhere).
+    if (R('isJammed', g.state) || !canFinish(g.state)) {
       await waitFor(anim, 700);
       if (game !== g || g.seq !== seq || g.over) return;
       showJam(g);
     }
+  }
+
+  // ---- Dead ends (build 4) ----
+  const DEAD_K = 60; // the solver looks this many pours ahead; every level and daily is won in far fewer
+  function canFinish(st) {
+    if (!st || R('isWon', st)) return true;
+    const r = R('canWinWithin', st, DEAD_K);
+    return r !== false; // only a firm "no" counts as a dead end
+  }
+  // How many pours to take back to reach a shelf that can still be finished (0 = none found).
+  function poursBack(g) {
+    for (let i = g.history.length - 1, n = 1; i >= 0 && n <= 40; i--, n++) if (canFinish(g.history[i])) return n;
+    return 0;
+  }
+  function undoMany(n) {
+    const g = game;
+    if (!g || g.over || !n || g.history.length < n) return;
+    const target = g.history[g.history.length - n];
+    g.history.length = g.history.length - n;
+    // Like Undo: the pours come back off the shelf, the moves already made still count.
+    g.state = Object.assign({}, target, { moves: g.state.moves, budget: g.state.budget, spares: g.state.spares });
+    g.seq++; g.sel = null;
+    closeDialog();
+    V('setSelected', null);
+    V('setLevel', g.state);
+    if (g.hand) { V('showHand', null); g.hand = null; }
+    if (g.mode === 'daily') M('saveDailyRun', g.dateKey, g.state);
+    updateGauge();
+    renderGameChrome();
   }
 
   function advanceHand(from, to) {
@@ -847,25 +970,33 @@
     const anim = V('update', ns, { woke: info.woke != null ? info.woke : count, completed: info.completed || [], unlocked: info.unlocked || [] });
     renderGameChrome();
     if (R('isWon', ns)) { timerAccrue(); g.swift = !!(g.timer && g.timer.started && g.timer.ms / 1000 <= g.timer.target); g.over = true; waitFor(anim, 1600).then(() => { if (game === g) onWin(g); }); return; }
-    if (R('isJammed', ns)) showJam(g);
+    if (R('isJammed', ns) || !canFinish(ns)) showJam(g);
   }
 
   // ---- Jam ----
   function showJam(g) {
-    emit('jam', {});
+    const st = g.state;
+    const jammed = R('isJammed', st);
+    emit('jam', { stuck: !jammed });
+    const back = poursBack(g);
+    const title = jammed ? 'No pours left' : 'This shelf can\u2019t be finished';
+    const why = jammed ? 'Every jar is stuck.' : 'From here the jars can\u2019t all be sorted, whatever you pour next.';
+    const fix = back ? ' Going back ' + back + (back === 1 ? ' pour' : ' pours') + ' gets you to a shelf that can still be finished. Undo is free; moves you have made still count.' : '';
+    const buttons = [];
+    if (back) buttons.push({ id: 'jam-back', label: back === 1 ? 'Undo 1 pour' : 'Undo ' + back + ' pours', sub: 'Free', primary: true, onClick: () => undoMany(back) });
+    else buttons.push({ id: 'jam-undo', label: 'Undo', sub: 'Free', primary: true, disabled: !g.history.length, onClick: undo });
     if (g.mode === 'daily') {
-      openDialog({ title: 'No pours left', lines: ['Every jar is stuck. Undo a pour, or start the shelf again.'], buttons: [
-        { id: 'jam-undo', label: 'Undo', sub: 'Free', primary: true, onClick: undo },
-        { id: 'jam-restart', label: 'Start the shelf again', sub: 'Moves still count', onClick: restart }
-      ] });
+      buttons.push({ id: 'jam-restart', label: 'Start the shelf again', sub: 'Moves still count', onClick: restart });
+      openDialog({ title, lines: [why + fix], buttons });
       return;
     }
-    const full = (g.state.spares || 0) >= MAX_SPARES;
-    openDialog({ title: 'No pours left', lines: ['Every jar is stuck. Undo a pour, or add a Spare Jar.'], buttons: [
-      { id: 'jam-undo', label: 'Undo', sub: 'Free', primary: true, onClick: undo },
-      { id: 'jam-spare', label: 'Spare Jar', sub: full ? 'Shelf is full' : boosterSub('spare'), disabled: full, onClick: useSpare },
-      { id: 'jam-restart', label: 'Restart', sub: 'Counts as a loss', cls: 'btn-quiet', onClick: restart }
-    ] });
+    const full = (st.spares || 0) >= MAX_SPARES;
+    const spareHelps = !full && canFinish(R('addSpareJar', st));
+    if (spareHelps) buttons.push({ id: 'jam-spare', label: 'Spare Jar', sub: boosterSub('spare'), onClick: useSpare });
+    if (countSleeping(st) && canFinish(R('wakeAll', st))) buttons.push({ id: 'jam-lantern', label: 'Lantern', sub: boosterSub('lantern'), onClick: useLantern });
+    buttons.push({ id: 'jam-restart', label: 'Restart', sub: 'Counts as a loss', cls: 'btn-quiet', onClick: restart });
+    const helps = spareHelps ? ' A Spare Jar would also let you finish from here.' : '';
+    openDialog({ title, lines: [why + fix + helps], buttons });
   }
 
   // ---- Fail ----
@@ -900,7 +1031,11 @@
     const lines = [];
     const buttons = [];
     if (offer) {
-      lines.push(offer.type === 'moves' ? 'Five more moves can still finish this shelf.' : 'Five more moves and a Spare Jar can still finish this shelf.');
+      // Build 4: say plainly that the offer is checked, so extra moves are never sold on a lost shelf.
+      const n = needed != null ? ' (it takes ' + needed + (needed === 1 ? ' move' : ' moves') + ')' : '';
+      lines.push(offer.type === 'moves'
+        ? 'Granny Moon checked the shelf: five more moves can still finish it' + n + '. Extra moves are only ever offered when they can win.'
+        : 'Granny Moon checked the shelf: five more moves and a Spare Jar can still finish it' + n + '. Extra moves are only ever offered when they can win.');
       const label = offer.type === 'moves'
         ? '+5 moves \u2014 ' + priceText(offer.price)
         : '+5 moves and a Spare Jar \u2014 ' + priceText(offer.price);
@@ -963,6 +1098,8 @@
       lines.push(badge);
     }
     lines.push(gains);
+    const eb = eventBadge(r.bonuses);
+    if (eb) lines.push(eb);
     if (g.timer) {
       const took = Math.floor(g.timer.ms / 1000);
       lines.push(el('p', 'dialog-text dim', 'Your time ' + fmtTime(took) + ' \u00b7 Swift time ' + fmtTime(g.timer.target)));
@@ -988,6 +1125,18 @@
     ] });
   }
 
+  // Build 4: names the week's event (or the night) on the win screen when it added something.
+  function eventBadge(bonuses) {
+    if (!bonuses || !bonuses.length) return null;
+    const b = el('div', 'event-badge');
+    for (const x of bonuses) {
+      const ln = el('p', 'event-badge-line');
+      add(ln, el('span', 'event-badge-name', x.source + ':'), ' ' + x.text);
+      add(b, ln);
+    }
+    return b;
+  }
+
   // ------------------------------------------------------------------
   // Tonight's Sky
   // ------------------------------------------------------------------
@@ -1009,7 +1158,8 @@
 
   async function onDailyWin(g) {
     const key = g.dateKey;
-    const full = !!call('moon', 'isFull', new Date());
+    // Build 4: the full moon counts if it is full now or at 9 pm tonight (the date the Events sheet lists).
+    const full = !!call('moon', 'isFull', new Date()) || call('events', 'moonNight', key) === 'full';
     const rewards = M('winLevel', g.def, { fullMoon: full }) || { stars: 1, glimmers: 5 };
     const res = M('dailyResult', key, { moves: g.state.moves, par: g.def.par }) || { rating: 1, streak: 1 };
     emit('win', { levelId: g.def.id, daily: true });
@@ -1031,6 +1181,7 @@
     const text = call('share', 'dailyText', { dateKey: o.key, phase: p, rating: r.rating, moves: r.moves, par: r.par })
       || ('Jarlight \u00b7 ' + o.key + ' \u00b7 ' + r.moves + ' moves (par ' + r.par + ')');
     const streak = M('dailyStreak', o.key) || 0;
+    const glow = meta().streak || 0;
 
     const title = el('div', 'top-title');
     add(title, el('span', 'app-name', 'Tonight\u2019s Sky'), p ? el('span', 'moon-line', phaseLabel(p)) : null);
@@ -1038,22 +1189,59 @@
 
     const card = el('section', 'sheet daily-card');
     add(card, el('h2', 'sheet-title', o.rewards ? 'Tonight\u2019s Sky is lit' : 'You played tonight\u2019s sky'));
+    const top = el('div', 'daily-top');
+    const info = el('div', 'daily-info');
     const rating = el('p', 'rating', '\u{1FAD9}'.repeat(r.rating) + '\u25AB\uFE0F'.repeat(3 - r.rating));
     rating.setAttribute('aria-label', r.rating + ' of 3 jars');
-    add(card, rating, el('p', 'big-line', r.moves + ' moves (par ' + r.par + ')'),
-      el('p', 'sheet-text', 'Daily streak: ' + streak + (streak === 1 ? ' night' : ' nights')));
-    if (o.rewards) add(card, el('p', 'sheet-text', '+' + o.rewards.stars + ' ' + (o.rewards.stars === 1 ? 'star' : 'stars') + ', +' + o.rewards.glimmers + ' Glimmers'));
+    add(info, rating, el('p', 'big-line', r.moves + ' moves (par ' + r.par + ')'),
+      el('p', 'sheet-text', 'Daily streak: ' + streak + (streak === 1 ? ' night' : ' nights')),
+      el('p', 'sheet-text', 'Glow streak: ' + glow));
+    if (o.rewards) add(info, el('p', 'sheet-text', '+' + o.rewards.stars + ' ' + (o.rewards.stars === 1 ? 'star' : 'stars') + ', +' + o.rewards.glimmers + ' Glimmers'));
+    const eb = o.rewards ? eventBadge(o.rewards.bonuses) : null;
+
+    // Build 4: the picture card for clips and screenshots, drawn on the device (no network).
+    const cardOpts = { dateKey: o.key, phase: p, rating: r.rating, moves: r.moves, par: r.par, dailyStreak: streak, glowStreak: glow,
+      colours: dailyColours(o.key), night: call('events', 'night', o.key) || null };
+    const fig = el('figure', 'card-preview');
+    const img = el('img', 'card-img');
+    img.alt = 'Picture card: Jarlight, Tonight\u2019s Sky ' + o.key + ', ' + r.moves + ' moves, par ' + r.par + ', ' + r.rating + ' of 3 stars';
+    img.width = 216; img.height = 270;
+    add(fig, img);
+    let cardCanvas = null;
+    const drawPreview = () => {
+      try {
+        cardCanvas = call('share', 'makeCard', cardOpts) || null;
+        if (cardCanvas && cardCanvas.toDataURL) img.src = cardCanvas.toDataURL('image/png');
+      } catch (e) { console.error('[ui] share card', e); }
+    };
+    drawPreview();
+    try { if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(() => { if (screen === 'dailyResult' && img.isConnected) drawPreview(); }, () => {}); } catch (e) { /* no font API */ }
+    add(top, fig, info);
+    add(card, top);
+    if (eb) add(card, eb);
+
+    const ifb = el('p', 'img-feedback', '');
+    ifb.setAttribute('aria-live', 'polite');
+    const imgBtn = btn('share-image', 'Share image', () => {
+      if (!cardCanvas) drawPreview();
+      ifb.textContent = 'Sharing\u2026';
+      Promise.resolve(call('share', 'shareImage', cardCanvas, cardOpts)).then(res => {
+        ifb.textContent = res === 'shared' ? 'Shared' : res === 'downloaded' ? 'Saved as a PNG picture. If no file appears, press and hold the picture to save it.' : res === 'cancelled' ? '' : 'Could not share. Press and hold the picture to save it.';
+      }).catch(() => { ifb.textContent = 'Could not share. Press and hold the picture to save it.'; });
+    }, { cls: 'btn-big btn-primary', icon: '\u{1F5BC}\uFE0F', sub: 'A picture for clips and posts' });
+    add(card, imgBtn, ifb);
+
     const pre = el('pre', 'share-text', text);
     pre.setAttribute('aria-label', 'Share card text');
     const fb = el('p', 'share-feedback', '');
     fb.setAttribute('aria-live', 'polite');
-    const shareBtn = btn('share', 'Share', () => {
+    const shareBtn = btn('share', 'Share text', () => {
       fb.textContent = 'Sharing\u2026';
       const pr = call('share', 'share', text);
       Promise.resolve(pr).then(res => {
         fb.textContent = res === 'shared' ? 'Shared' : res === 'copied' ? 'Copied' : 'Could not share. You can copy the text above.';
       }).catch(() => { fb.textContent = 'Could not share. You can copy the text above.'; });
-    }, { cls: 'btn-big btn-primary', icon: '\u2934\uFE0F' });
+    }, { cls: 'btn-big', icon: '\u2934\uFE0F', sub: 'Or copy it' });
     const next = el('p', 'sheet-text next-sky', untilMidnight());
     add(card, pre, shareBtn, fb, next);
     skyTimer = setInterval(() => {
@@ -1063,6 +1251,13 @@
     }, 30000);
     setBars([homeButton(), title, stats], [card], navBar('daily'));
     o.shareText = text;
+  }
+  // The firefly colours of that night's puzzle (for the picture card's jar row).
+  function dailyColours(key) {
+    const def = call('daily', 'get', key);
+    const seen = [];
+    for (const j of (def && def.jars) || []) for (const c of j) if (seen.indexOf(c) < 0) seen.push(c);
+    return seen.length ? seen.sort((a, b) => a - b) : [0, 1, 2, 3, 4];
   }
 
   // ------------------------------------------------------------------
@@ -1260,7 +1455,7 @@
     ARM_MS: 450,
     init,
     // exposed for the overseer and tests
-    goHome, startLevel, openDaily, showAlbum, showSettings, showShop,
+    goHome, startLevel, openDaily, showAlbum, showSettings, showShop, showEvents, showDailyResult,
     undo, restart, tapJar: onJarTap,
     get screen() { return screen; },
     get game() { return game; },

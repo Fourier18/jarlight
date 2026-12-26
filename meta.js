@@ -83,7 +83,8 @@
       lives: { on: false, count: ECON.lives.max, nextAt: null },
       firstRun: true,
       seenPieces: {},
-      stats: { wins: 0, losses: 0, fails: [] } // fails: last 50 {id, needed}, for the level-health table later
+      stats: { wins: 0, losses: 0, fails: [] }, // fails: last 50 {id, needed}, for the level-health table later
+      events: { week: null, wins: 0, lanterns: 0 } // build 4: level wins in the current event week (Firefly Festival)
     };
   }
 
@@ -131,6 +132,11 @@
     }
     s.firstRun = raw.firstRun !== false;
     if (isObj(raw.seenPieces)) for (const k in raw.seenPieces) if (raw.seenPieces[k]) s.seenPieces[k] = true;
+    if (isObj(raw.events)) {
+      s.events.week = typeof raw.events.week === 'string' ? raw.events.week : null;
+      s.events.wins = nonNegInt(raw.events.wins, 0);
+      s.events.lanterns = nonNegInt(raw.events.lanterns, 0);
+    }
     if (isObj(raw.stats)) {
       s.stats.wins = nonNegInt(raw.stats.wins, 0);
       s.stats.losses = nonNegInt(raw.stats.losses, 0);
@@ -208,19 +214,68 @@
   }
   function setLivesOn(on) { ensure(); s.lives.on = !!on; save(); }
 
+  // ---- Weekly events (build 4; events.js holds the calendar) ----
+  // The event week now, with this week's Firefly Festival count. A new week starts the count again.
+  function eventWeek(date) {
+    ensure();
+    const E = JL.events;
+    if (!E || typeof E.weekOf !== 'function') return null;
+    const wk = E.weekOf(date || (typeof E.now === 'function' ? E.now() : new Date()));
+    if (s.events.week !== wk.start) { s.events.week = wk.start; s.events.wins = 0; s.events.lanterns = 0; }
+    return wk;
+  }
+  function eventInfo(date) {
+    const wk = eventWeek(date);
+    if (!wk) return null;
+    const every = (JL.events.RULES && JL.events.RULES.festivalEvery) || 3;
+    return Object.assign({}, wk, { wins: s.events.wins, lanterns: s.events.lanterns, every,
+      toNext: wk.id === 'festival' ? every - (s.events.wins % every) : null });
+  }
+  function dailyKeyOf(def) {
+    const m = /(\d{4}-\d{2}-\d{2})$/.exec(String(def.id));
+    return m ? m[1] : JL.util.dateKey(new Date());
+  }
+
   // ---- Level results ----
+  // opts: {firstTry, swift} for levels, {fullMoon} for the daily; opts.date (a Date) picks the event week
+  // (default now). out.bonuses lists what the week's event or the night added: [{source, text}], once per win.
   function winLevel(def, opts) {
     ensure();
     opts = opts || {};
-    const out = { stars: 0, glimmers: 0, streak: s.streak, freeBoosters: { lantern: 0, spare: 0 }, swift: false, swiftBonus: 0 };
+    const out = { stars: 0, glimmers: 0, streak: s.streak, freeBoosters: { lantern: 0, spare: 0 }, swift: false, swiftBonus: 0, bonuses: [], event: null, lantern: 0 };
     if (!def) return out;
+    const E = JL.events, R = (E && E.RULES) || {};
     if (def.band === 'daily') {
-      out.stars = opts.fullMoon ? 2 : 1;
+      const ds = E && E.dailyStars ? E.dailyStars(dailyKeyOf(def), { fullMoon: !!opts.fullMoon }) : null;
+      out.stars = ds ? ds.stars : (opts.fullMoon ? 2 : 1);
+      if (ds) out.bonuses = ds.bonuses;
       out.glimmers = ECON.winDaily;
     } else {
+      const wk = eventWeek(opts.date);
+      out.event = wk ? { id: wk.id, name: wk.name } : null;
       out.stars = 1;
       out.glimmers = isHardBand(def.band) ? ECON.winHard : ECON.winNormal;
-      if (opts.swift && timerFor(def)) { out.swift = true; out.swiftBonus = ECON.swiftBonus; out.glimmers += ECON.swiftBonus; }
+      if (opts.swift && timerFor(def)) {
+        out.swift = true; out.swiftBonus = ECON.swiftBonus;
+        if (wk && wk.id === 'swift') {
+          out.swiftBonus = ECON.swiftBonus * (R.swiftMultiplier || 2);
+          out.bonuses.push({ source: wk.name, text: '+' + (out.swiftBonus - ECON.swiftBonus) + ' Glimmers (Swift bonus doubled)' });
+        }
+        out.glimmers += out.swiftBonus;
+      }
+      if (wk && wk.id === 'glow' && opts.firstTry) {
+        const g = R.glowGlimmers || 2;
+        out.glimmers += g;
+        out.bonuses.push({ source: wk.name, text: '+' + g + ' Glimmers for a win on the first try' });
+      }
+      if (wk && wk.id === 'festival') {
+        s.events.wins++;
+        const every = R.festivalEvery || 3;
+        if (s.events.wins % every === 0) {
+          s.boosters.lantern++; s.events.lanterns++; out.lantern = 1;
+          out.bonuses.push({ source: wk.name, text: 'a free Lantern (win ' + s.events.wins + ' this week)' });
+        }
+      }
       const id = numericId(def);
       if (id >= ECON.streakFrom) {
         if (opts.firstTry) s.streak++; else s.streak = 0;
@@ -374,7 +429,7 @@
     KEY, VERSION, LANES, TASKS, ECON, PACKS,
     load, save, reset,
     get() { ensure(); return s; },
-    winLevel, loseLevel, attemptsFor, streakBoosters, timerFor,
+    winLevel, loseLevel, attemptsFor, streakBoosters, timerFor, eventInfo,
     nextTask, buyTask,
     continuePrice, spend, addGlimmers, addBooster, useBooster, boosterPrice, buyBooster, dollars,
     dailyRating, dailyResult, dailyPlayed, dailyStreak, saveDailyRun, dailyRun, prevKey,

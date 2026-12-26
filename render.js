@@ -90,7 +90,7 @@
   const FL = []; for (let i = 0; i < 48; i++) FL.push({ ls: 0, on: false, x0: 0, y0: 0, x1: 0, y1: 0, cx: 0, cy: 0, t0: 0, dur: 0, c: 0, to: 0 });
   const PT = []; for (let i = 0; i < 560; i++) PT.push({ on: false, kind: 0, x0: 0, y0: 0, cx: 0, cy: 0, tx: 0, ty: 0, t0: 0, dur: 1, c: 0, size: 1, ph: 0, vx: 0, vy: 0 });
   // ambient drifting sparkles over the night sky (positions in 0..1 of the screen; drawn additively)
-  const MOTES = []; { const r0 = rng(4242); for (let i = 0; i < 20; i++) MOTES.push({ x: r0(), y: r0(), v: 0.012 + r0() * 0.02, sw: r0() * TAU, ph: r0() * TAU, c: 7 + (i % 4), s: 0.18 + r0() * 0.26 }); }
+  const MOTES = []; { const r0 = rng(4242); for (let i = 0; i < 20; i++) MOTES.push({ x: r0(), y: r0(), v: 0.012 + r0() * 0.02, sw: r0() * TAU, ph: r0() * TAU, c: [7, 8, 10, 11][i % 4], s: 0.18 + r0() * 0.26 }); }
   let winT0 = -1, winX = 0, winY = 0;   // win flash (from the shelf) start time and centre
 
   function D() { return reduced ? { pour: 0, stag: 0, wake: 0.12, complete: 0.28, unlock: 0.16, flash: 0.3, spawn: 0.12 }
@@ -108,38 +108,36 @@
   function blitC(c, s, cx, cy, scale) { if (!s) return; const w = s.w * scale, h = s.h * scale; c.drawImage(s.c, cx - w / 2, cy - h / 2, w, h); }
 
   // ---------------------------------------------------------------- the one Jarlight colour scheme
-  // Okabe-Ito firefly colours as core.js gives them, brightened at draw time only (same hue, more saturation and
-  // value), picked by a search that keeps every pair at least as far apart under deuteranopia, protanopia and
-  // tritanopia simulation (Machado 2009, CIEDE2000) as the original set. Any other hex passes through unchanged.
-  const OKABE = ['#E69F00', '#56B4E9', '#009E73', '#F0E442', '#D55E00', '#CC79A7', '#F2F2F2'];
-  const BRIGHT = ['#EAA100', '#1AADFF', '#00A87A', '#FFED00', '#D55E00', '#FF59B5', '#FFFFFF'];
+  // Build 4: deep navy night, electric cyan glass and glow, gold for trims and wins (see core.js for the rationale).
+  // Firefly colours come straight from JL.COLORS (now fully saturated and colour-blind checked; no draw-time map).
   function fcol(i) {
-    const c = (JL.COLORS || [])[i]; const hex = c ? String(c.hex).toUpperCase() : OKABE[i % 7];
-    return hexRgb(hex === OKABE[i] ? BRIGHT[i] : hex);
+    const c = (JL.COLORS || [])[i];
+    return hexRgb(c ? String(c.hex) : '#ffffff');
   }
-  // extra sparkle colours after the seven firefly colours: 7 gold, 8 turquoise, 9 magenta, 10 white, 11 violet
+  // extra sparkle colours after the seven firefly colours: 7 gold, 8 cyan, 9 magenta (rare), 10 white, 11 electric blue
   const NSP = 12;
   function spcol(i) { return i < 7 ? fcol(i) : [PAL.gold, PAL.tealHi, PAL.magenta, [255, 255, 255], PAL.violet][i - 7] || [255, 255, 255]; }
   function buildPalette() {
-    const t = theme || (JL.themeById ? JL.themeById() : null) || (JL.THEMES && JL.THEMES[0]) || { sky: { top: '#070a2a', mid: '#1c1666', horizon: '#0f6f8a' }, tokens: {} };
-    const tk = t.tokens || {}, sky = t.sky || { top: '#070a2a', mid: '#1c1666', horizon: '#0f6f8a' };
+    const t = theme || (JL.themeById ? JL.themeById() : null) || (JL.THEMES && JL.THEMES[0]) || { sky: { top: '#020615', mid: '#0a1d5e', horizon: '#0d48a0' }, tokens: {} };
+    const tk = t.tokens || {}, sky = t.sky || { top: '#020615', mid: '#0a1d5e', horizon: '#0d48a0' };
     const top = hexRgb(sky.top), mid = hexRgb(sky.mid), hor = hexRgb(sky.horizon);
-    const sil = mix(darken(top, 0.25), [8, 6, 40], 0.4);   // deep indigo-black silhouettes
+    const sil = mix(darken(top, 0.25), [3, 8, 30], 0.4);   // deep navy-black silhouettes
     PAL = {
       dark: true, top: top, mid: mid, hor: hor, sil: sil,
       far: mix(mid, sil, 0.42), midHill: mix(mid, sil, 0.66), front: sil,
       unlitWin: mix(sil, mid, 0.4),
-      error: hexRgb(tk['--error'] || '#ff4d6d'),
-      accent: hexRgb(tk['--accent'] || '#19d3c5'),
-      gold: hexRgb(tk['--gold'] || '#ffd54a'), goldHi: hexRgb(tk['--gold-hi'] || '#fff3a8'),
-      magenta: hexRgb(tk['--magenta'] || '#ff4fd8'), violet: hexRgb(tk['--violet'] || '#8b5cff'),
-      tealHi: hexRgb(tk['--teal-hi'] || '#7ff7ee'),
+      error: hexRgb(tk['--error'] || '#ff2e55'),
+      accent: hexRgb(tk['--accent'] || '#1ee8ff'),
+      gold: hexRgb(tk['--gold'] || '#ffc21a'), goldHi: hexRgb(tk['--gold-hi'] || '#ffe066'),
+      magenta: hexRgb(tk['--magenta'] || '#ff2fd0'), violet: hexRgb(tk['--violet'] || '#2f66ff'),
+      tealHi: hexRgb(tk['--teal-hi'] || '#9ff8ff'),
+      cyan: [30, 232, 255], royal: [26, 78, 230],
       lantern: [255, 244, 196], glare: [255, 190, 80], starA: 1
     };
-    PAL.panel = hexRgb(tk['--panel-bg'] || '#1a2470');
-    PAL.text = hexRgb(tk['--text'] || '#fdfbff');
-    PAL.bgTok = hexRgb(tk['--bg'] || '#0b1033');
-    PAL.border = hexRgb(tk['--border'] || '#3fd8d0');
+    PAL.panel = hexRgb(tk['--panel-bg'] || '#0b1640');
+    PAL.text = hexRgb(tk['--text'] || '#ffffff');
+    PAL.bgTok = hexRgb(tk['--bg'] || '#050a1e');
+    PAL.border = hexRgb(tk['--border'] || '#1ee8ff');
     // dawn colours: light added with 'screen', so the warm band glows and never muddies toward brown
     PAL.dawnSky = [20, 70, 215];           // saturated sapphire morning (screen-blended, so it stays vivid)
     PAL.dawnHor = [30, 175, 235];
@@ -148,14 +146,14 @@
   // bright gold gradient stops (never brown, ochre or bronze)
   function goldGrad(c, x0, y0, x1, y1) {
     const g = c.createLinearGradient(x0, y0, x1, y1);
-    g.addColorStop(0, '#fffbe0'); g.addColorStop(0.28, '#ffe680'); g.addColorStop(0.55, '#ffd54a'); g.addColorStop(0.8, '#ffc928'); g.addColorStop(1, '#fff0a0');
+    g.addColorStop(0, '#fff6c0'); g.addColorStop(0.25, '#ffe066'); g.addColorStop(0.55, '#ffc21a'); g.addColorStop(0.8, '#ffb000'); g.addColorStop(1, '#ffe680');
     return g;
   }
   function gem(c, x, y, r, rgb) {
     const g = c.createRadialGradient(x - r * 0.35, y - r * 0.4, 0, x, y, r);
     g.addColorStop(0, '#ffffff'); g.addColorStop(0.3, rgbStr(lighten(rgb, 0.45))); g.addColorStop(0.75, rgbStr(rgb)); g.addColorStop(1, rgbStr(darken(rgb, 0.2)));
     c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
-    c.strokeStyle = '#fff0a0'; c.lineWidth = Math.max(0.6, r * 0.28); c.stroke();
+    c.strokeStyle = '#ffe066'; c.lineWidth = Math.max(0.6, r * 0.28); c.stroke();
   }
 
   // ---------------------------------------------------------------- geometry
@@ -399,9 +397,9 @@
     const C = d + 4, s = mk(C, C); if (!s) return null;
     const c = s.x, r = d / 2, cx = C / 2;
     const g = c.createRadialGradient(cx - r * 0.3, cx - r * 0.3, 0, cx, cx, r);
-    g.addColorStop(0, 'rgba(70,60,150,0.92)'); g.addColorStop(1, 'rgba(18,14,60,0.92)');
+    g.addColorStop(0, 'rgba(30,60,160,0.94)'); g.addColorStop(1, 'rgba(4,10,40,0.94)');
     c.fillStyle = g; c.beginPath(); c.arc(cx, cx, r - 1, 0, TAU); c.fill();
-    c.strokeStyle = 'rgba(127,247,238,0.8)'; c.lineWidth = Math.max(1.4, d * 0.05);
+    c.strokeStyle = 'rgba(30,232,255,0.9)'; c.lineWidth = Math.max(1.4, d * 0.05);
     c.setLineDash([d * 0.1, d * 0.075]); c.beginPath(); c.arc(cx, cx, r - 1.4, 0, TAU); c.stroke(); c.setLineDash([]);
     c.strokeStyle = 'rgba(240,246,255,0.95)'; c.lineWidth = Math.max(1.4, d * 0.06); c.lineJoin = 'round'; c.lineCap = 'round';
     c.beginPath(); zPath(c, cx - r * 0.5, cx - r * 0.02, r * 0.4); zPath(c, cx + r * 0.02, cx - r * 0.4, r * 0.3); c.stroke();
@@ -423,15 +421,15 @@
     c.lineTo(nx + nw, y);
   }
 
-  // a gilded band with a turquoise enamel inlay, gold dots and a centre gem
+  // a gilded band with a royal-blue enamel inlay, cyan dots and a centre gem
   function goldBand(c, x, y, w, h, gemRgb) {
     c.fillStyle = goldGrad(c, 0, y, 0, y + h); c.beginPath(); rr(c, x, y, w, h, h * 0.35); c.fill();
     c.strokeStyle = 'rgba(255,255,240,0.95)'; c.lineWidth = Math.max(0.8, h * 0.1);
     c.beginPath(); c.moveTo(x + h * 0.3, y + h * 0.16); c.lineTo(x + w - h * 0.3, y + h * 0.16); c.stroke();
     const ih = h * 0.36, iy = y + (h - ih) / 2;
-    const eg = c.createLinearGradient(0, iy, 0, iy + ih); eg.addColorStop(0, '#5ff2e6'); eg.addColorStop(1, '#0d8f9c');
+    const eg = c.createLinearGradient(0, iy, 0, iy + ih); eg.addColorStop(0, '#2f8cff'); eg.addColorStop(1, '#0a237a');
     c.fillStyle = eg; c.beginPath(); rr(c, x + h * 0.35, iy, w - h * 0.7, ih, ih / 2); c.fill();
-    c.fillStyle = '#fff3a8';
+    c.fillStyle = '#9ff8ff';
     const n = Math.max(2, Math.floor((w - h) / (h * 0.9)));
     for (let i = 0; i <= n; i++) { const px = x + h * 0.5 + (w - h) * i / n; c.beginPath(); c.arc(px, iy + ih / 2, ih * 0.32, 0, TAU); c.fill(); }
     if (gemRgb) gem(c, x + w / 2, y + h / 2, h * 0.42, gemRgb);
@@ -466,20 +464,20 @@
     S.warm = makeGlow(PAL.lantern, 64, 0.9);
     S.teal = makeGlow(PAL.tealHi, 64, 0.85);
     S.rays = makeRays(256, 16, PAL.goldHi, PAL.tealHi);
-    S.raysW = makeRays(256, 22, [255, 255, 255], PAL.magenta);
+    S.raysW = makeRays(256, 22, [255, 255, 255], PAL.goldHi);
     const pad = S.pad, sw = jw + pad * 2, shh = jh + pad * 2;
     const nw = jw * 0.74, nx = pad + (jw - nw) / 2;
-    // jar back: deep sapphire glass interior with a turquoise glow pooled at the base
+    // jar back: dark navy glass interior with a cyan glow pooled at the base
     S.jarBack = mk(sw, shh);
     if (S.jarBack) {
       const c = S.jarBack.x;
       jarPath(c, pad, pad, jw, jh, d); c.closePath();
       const g = c.createLinearGradient(pad, 0, pad + jw, 0);
-      g.addColorStop(0, 'rgba(60,200,230,0.34)'); g.addColorStop(0.22, 'rgba(20,40,120,0.34)'); g.addColorStop(0.78, 'rgba(20,40,120,0.34)'); g.addColorStop(1, 'rgba(60,200,230,0.34)');
+      g.addColorStop(0, 'rgba(30,200,255,0.32)'); g.addColorStop(0.2, 'rgba(4,12,48,0.62)'); g.addColorStop(0.8, 'rgba(4,12,48,0.62)'); g.addColorStop(1, 'rgba(30,200,255,0.32)');
       c.fillStyle = g; c.fill();
       c.save(); jarPath(c, pad, pad, jw, jh, d); c.closePath(); c.clip();
       const bg2 = c.createRadialGradient(pad + jw / 2, pad + jh, 0, pad + jw / 2, pad + jh, jh * 0.6);
-      bg2.addColorStop(0, 'rgba(25,211,197,0.42)'); bg2.addColorStop(1, 'rgba(25,211,197,0)');
+      bg2.addColorStop(0, 'rgba(30,232,255,0.34)'); bg2.addColorStop(1, 'rgba(30,232,255,0)');
       c.fillStyle = bg2; c.fillRect(0, 0, sw, shh);
       c.restore();
     }
@@ -488,12 +486,12 @@
     if (S.jarFront) {
       const c = S.jarFront.x;
       c.lineJoin = 'round';
-      jarPath(c, pad, pad, jw, jh, d); c.strokeStyle = 'rgba(127,247,238,0.35)'; c.lineWidth = Math.max(3, d * 0.13); c.stroke();
-      jarPath(c, pad, pad, jw, jh, d); c.strokeStyle = 'rgba(200,255,250,0.95)'; c.lineWidth = Math.max(1.5, d * 0.05); c.stroke();
+      jarPath(c, pad, pad, jw, jh, d); c.strokeStyle = 'rgba(30,232,255,0.42)'; c.lineWidth = Math.max(3, d * 0.13); c.stroke();
+      jarPath(c, pad, pad, jw, jh, d); c.strokeStyle = 'rgba(190,250,255,0.98)'; c.lineWidth = Math.max(1.5, d * 0.05); c.stroke();
       c.save(); jarPath(c, pad, pad, jw, jh, d); c.closePath(); c.clip();
       // rim light down both walls
       const rl = c.createLinearGradient(pad, 0, pad + jw, 0);
-      rl.addColorStop(0, 'rgba(160,255,248,0.55)'); rl.addColorStop(0.1, 'rgba(160,255,248,0)'); rl.addColorStop(0.9, 'rgba(255,140,240,0)'); rl.addColorStop(1, 'rgba(255,160,240,0.45)');
+      rl.addColorStop(0, 'rgba(120,240,255,0.55)'); rl.addColorStop(0.1, 'rgba(120,240,255,0)'); rl.addColorStop(0.9, 'rgba(47,102,255,0)'); rl.addColorStop(1, 'rgba(80,150,255,0.5)');
       c.fillStyle = rl; c.fillRect(0, 0, sw, shh);
       // gold foot band
       c.fillStyle = goldGrad(c, 0, pad + jh - d * 0.14, 0, pad + jh); c.fillRect(pad, pad + jh - d * 0.13, jw, d * 0.13);
@@ -508,7 +506,7 @@
       // shoulder glint star
       c.drawImage(makeSpark([255, 255, 255], 40).c, pad + jw * 0.2 - d * 0.17, pad + d * 0.62 - d * 0.17, d * 0.34, d * 0.34);
       // gilded collar round the neck
-      goldBand(c, nx - d * 0.07, pad + d * 0.03, nw + d * 0.14, Math.max(5, d * 0.2), PAL.magenta);
+      goldBand(c, nx - d * 0.07, pad + d * 0.03, nw + d * 0.14, Math.max(5, d * 0.2), PAL.cyan);
     }
     S.jarAura = makeJarAura(jw, jh, d, pad, PAL.tealHi);
     S.jarAuraGold = makeJarAura(jw, jh, d, pad, PAL.goldHi);
@@ -533,7 +531,7 @@
       c.strokeStyle = 'rgba(255,255,240,0.95)'; c.lineWidth = Math.max(1, d * 0.03);
       c.beginPath(); c.moveTo(x0 + lw * 0.22, y0 + domeH * 0.78); c.quadraticCurveTo(x0 + lw * 0.3, y0 + domeH * 0.3, x0 + lw * 0.46, y0 + domeH * 0.24); c.stroke();
       // filigree scrolls on the dome
-      c.strokeStyle = 'rgba(255,190,40,0.9)'; c.lineWidth = Math.max(0.8, d * 0.022);
+      c.strokeStyle = 'rgba(255,150,0,0.9)'; c.lineWidth = Math.max(0.8, d * 0.022);
       for (const sx of [-1, 1]) { c.beginPath(); c.arc(x0 + lw / 2 + sx * lw * 0.2, y0 + domeH * 0.7, domeH * 0.18, sx > 0 ? Math.PI : 0, sx > 0 ? TAU : Math.PI, sx < 0); c.stroke(); }
       goldBand(c, x0, y0 + domeH - 1, lw, bandH, null);
     }
@@ -573,48 +571,48 @@
     SPR = S;
   }
 
-  // shelf: turquoise enamel board between bright gold trims, jewel studs, hanging gold scallops and gem finials
+  // shelf: deep royal-blue enamel board between bright gold trims, cyan and blue jewel studs, gold scallops, gem finials
   function makeShelf(w, d) {
     const bh = Math.max(7, d * 0.26), cap = bh * 0.7, padX = cap + 4, padT = Math.ceil(bh * 0.9), sc = d * 0.12;
     const s = mk(w + padX * 2, padT + bh + sc + bh * 1.6); if (!s) return null;
     s.ox = padX; s.oy = padT;
     const c = s.x, x0 = padX, y0 = padT;
-    // turquoise under-glow
+    // cyan under-glow
     const ug = c.createRadialGradient(x0 + w / 2, y0 + bh, 0, x0 + w / 2, y0 + bh, w * 0.55);
-    ug.addColorStop(0, 'rgba(25,211,197,0.45)'); ug.addColorStop(1, 'rgba(25,211,197,0)');
+    ug.addColorStop(0, 'rgba(30,232,255,0.4)'); ug.addColorStop(1, 'rgba(30,232,255,0)');
     c.save(); c.translate(0, y0 + bh); c.scale(1, 0.22); c.translate(0, -(y0 + bh)); c.fillStyle = ug; c.fillRect(0, y0 - w * 0.6, s.w, w * 1.6); c.restore();
     // enamel board
     const eg = c.createLinearGradient(0, y0, 0, y0 + bh);
-    eg.addColorStop(0, '#5ff2e6'); eg.addColorStop(0.25, '#17c6c0'); eg.addColorStop(0.7, '#0c74a8'); eg.addColorStop(1, '#14367e');
+    eg.addColorStop(0, '#7ff4ff'); eg.addColorStop(0.18, '#2f66ff'); eg.addColorStop(0.62, '#1238b0'); eg.addColorStop(1, '#06144a');
     c.fillStyle = eg; c.beginPath(); rr(c, x0, y0, w, bh, bh * 0.3); c.fill();
     // gold trims
     const tH = Math.max(1.8, bh * 0.22);
     c.fillStyle = goldGrad(c, 0, y0 - tH * 0.3, 0, y0 + tH); c.beginPath(); rr(c, x0 - 1, y0 - tH * 0.3, w + 2, tH, tH / 2); c.fill();
     c.fillStyle = goldGrad(c, 0, y0 + bh - tH * 0.7, 0, y0 + bh + tH * 0.3); c.beginPath(); rr(c, x0 - 1, y0 + bh - tH * 0.7, w + 2, tH, tH / 2); c.fill();
     c.fillStyle = 'rgba(255,255,245,0.95)'; c.fillRect(x0 + 2, y0 - tH * 0.3 + 0.5, w - 4, Math.max(0.7, tH * 0.25));
-    // engraved studs: gold diamonds alternating with magenta and violet gems
+    // engraved studs: gold diamonds alternating with cyan and electric-blue gems
     const midY = y0 + bh * 0.52, step = Math.max(10, d * 0.5), n = Math.max(2, Math.round((w - cap * 2) / step));
     for (let i = 0; i <= n; i++) {
       const px = x0 + cap + (w - cap * 2) * i / n;
-      if (i % 2) gem(c, px, midY, bh * 0.17, (i % 4 === 1) ? PAL.magenta : PAL.violet);
+      if (i % 2) gem(c, px, midY, bh * 0.17, (i % 4 === 1) ? PAL.cyan : [120, 170, 255]);
       else {
         c.fillStyle = goldGrad(c, 0, midY - bh * 0.2, 0, midY + bh * 0.2);
         c.beginPath(); c.moveTo(px, midY - bh * 0.22); c.lineTo(px + bh * 0.16, midY); c.lineTo(px, midY + bh * 0.22); c.lineTo(px - bh * 0.16, midY); c.closePath(); c.fill();
       }
     }
     // hanging scallops
-    c.strokeStyle = '#ffd54a'; c.lineWidth = Math.max(1, d * 0.03);
+    c.strokeStyle = '#ffc21a'; c.lineWidth = Math.max(1, d * 0.03);
     const sN = Math.max(3, Math.round(w / (d * 0.42))), sw2 = w / sN;
     for (let i = 0; i < sN; i++) {
       const cx2 = x0 + sw2 * (i + 0.5);
       c.beginPath(); c.arc(cx2, y0 + bh + tH * 0.2, sw2 * 0.42, 0.15, Math.PI - 0.15); c.stroke();
-      c.fillStyle = (i % 2) ? '#7ff7ee' : '#ffe680'; c.beginPath(); c.arc(cx2, y0 + bh + tH * 0.2 + sw2 * 0.42 + 1.4, Math.max(1, d * 0.03), 0, TAU); c.fill();
+      c.fillStyle = (i % 2) ? '#9ff8ff' : '#ffe066'; c.beginPath(); c.arc(cx2, y0 + bh + tH * 0.2 + sw2 * 0.42 + 1.4, Math.max(1, d * 0.03), 0, TAU); c.fill();
     }
     // gem finials at both ends
     for (const ex of [x0, x0 + w]) {
       c.fillStyle = goldGrad(c, 0, y0 - cap * 0.3, 0, y0 + bh + cap * 0.3); c.beginPath(); c.arc(ex, y0 + bh / 2, cap, 0, TAU); c.fill();
       c.strokeStyle = 'rgba(255,255,240,0.9)'; c.lineWidth = 1; c.stroke();
-      gem(c, ex, y0 + bh / 2, cap * 0.55, PAL.magenta);
+      gem(c, ex, y0 + bh / 2, cap * 0.55, PAL.cyan);
     }
     return s;
   }
@@ -628,41 +626,41 @@
     if (S.face) {
       const c = S.face.x, cx = gr * 2, cy = gr * 2;
       const gg = c.createRadialGradient(cx, cy, gr * 0.85, cx, cy, gr * 2);
-      gg.addColorStop(0, 'rgba(255,243,168,0.7)'); gg.addColorStop(0.3, 'rgba(255,213,74,0.25)'); gg.addColorStop(0.65, 'rgba(127,247,238,0.1)'); gg.addColorStop(1, 'rgba(127,247,238,0)');
+      gg.addColorStop(0, 'rgba(255,224,102,0.85)'); gg.addColorStop(0.3, 'rgba(255,170,0,0.32)'); gg.addColorStop(0.65, 'rgba(255,150,0,0.08)'); gg.addColorStop(1, 'rgba(255,150,0,0)');
       c.fillStyle = gg; c.fillRect(0, 0, gr * 4, gr * 4);
-      // hair bun with a turquoise jewelled pin
-      c.fillStyle = '#fff6d8'; c.beginPath(); c.arc(cx + gr * 0.05, cy - gr * 0.95, gr * 0.27, 0, TAU); c.fill();
-      c.strokeStyle = '#19d3c5'; c.lineWidth = gr * 0.07; c.lineCap = 'round';
+      // hair bun with a cyan jewelled pin
+      c.fillStyle = '#ffe680'; c.beginPath(); c.arc(cx + gr * 0.05, cy - gr * 0.95, gr * 0.27, 0, TAU); c.fill();
+      c.strokeStyle = '#1ee8ff'; c.lineWidth = gr * 0.07; c.lineCap = 'round';
       c.beginPath(); c.moveTo(cx - gr * 0.24, cy - gr * 1.14); c.lineTo(cx + gr * 0.32, cy - gr * 0.84); c.stroke();
-      gem(c, cx + gr * 0.36, cy - gr * 0.82, gr * 0.09, PAL.magenta);
+      gem(c, cx + gr * 0.36, cy - gr * 0.82, gr * 0.09, PAL.cyan);
       const fg = c.createRadialGradient(cx - gr * 0.3, cy - gr * 0.35, gr * 0.1, cx, cy, gr);
-      fg.addColorStop(0, '#ffffff'); fg.addColorStop(0.55, '#fff8de'); fg.addColorStop(1, '#ffe9a8');
+      fg.addColorStop(0, '#ffffff'); fg.addColorStop(0.45, '#fff4c2'); fg.addColorStop(0.85, '#ffdb5c'); fg.addColorStop(1, '#ffc21a');
       c.fillStyle = fg; c.beginPath(); c.arc(cx, cy, gr, 0, TAU); c.fill();
-      c.strokeStyle = 'rgba(255,213,74,0.95)'; c.lineWidth = Math.max(1.2, gr * 0.05); c.beginPath(); c.arc(cx, cy, gr - gr * 0.025, 0, TAU); c.stroke();
-      c.fillStyle = 'rgba(160,150,230,0.2)';
+      c.strokeStyle = 'rgba(255,240,170,0.98)'; c.lineWidth = Math.max(1.2, gr * 0.05); c.beginPath(); c.arc(cx, cy, gr - gr * 0.025, 0, TAU); c.stroke();
+      c.fillStyle = 'rgba(255,170,0,0.2)';
       c.beginPath(); c.arc(cx + gr * 0.52, cy - gr * 0.48, gr * 0.14, 0, TAU); c.fill();
       c.beginPath(); c.arc(cx - gr * 0.6, cy + gr * 0.55, gr * 0.1, 0, TAU); c.fill();
       c.beginPath(); c.arc(cx + gr * 0.22, cy + gr * 0.72, gr * 0.07, 0, TAU); c.fill();
       c.beginPath(); c.arc(cx - gr * 0.2, cy - gr * 0.7, gr * 0.06, 0, TAU); c.fill();
       for (const sx of [-1, 1]) {
         const ch = c.createRadialGradient(cx + sx * gr * 0.52, cy + gr * 0.26, 0, cx + sx * gr * 0.52, cy + gr * 0.26, gr * 0.25);
-        ch.addColorStop(0, 'rgba(255,90,180,0.55)'); ch.addColorStop(1, 'rgba(255,90,180,0)');
+        ch.addColorStop(0, 'rgba(255,120,30,0.22)'); ch.addColorStop(1, 'rgba(255,120,30,0)');
         c.fillStyle = ch; c.beginPath(); c.arc(cx + sx * gr * 0.52, cy + gr * 0.26, gr * 0.25, 0, TAU); c.fill();
       }
     }
-    S.lidCol = '#cfc2ff';          // soft lilac eyelids: they read clearly on the cream face
+    S.lidCol = '#ffab14';          // rich orange-gold eyelids with a navy edge: they read clearly on the white-gold face
     // gilded ring that carries the move beads, open at the bottom for the badge, with scroll ends
     const br = G0.beadR, R0 = G0.ringR, gap = G0.gapHalf, z = Math.ceil((R0 + br * 4) * 2);
     S.ring = mk(z, z);
     if (S.ring) {
       const c = S.ring.x, m = z / 2, a0 = Math.PI / 2 + gap, a1 = Math.PI / 2 - gap + TAU;
       c.lineCap = 'round';
-      c.strokeStyle = 'rgba(255,213,74,0.35)'; c.lineWidth = br * 2.6; c.beginPath(); c.arc(m, m, R0, a0, a1); c.stroke();
+      c.strokeStyle = 'rgba(255,194,26,0.38)'; c.lineWidth = br * 2.6; c.beginPath(); c.arc(m, m, R0, a0, a1); c.stroke();
       c.strokeStyle = goldGrad(c, 0, m - R0, 0, m + R0); c.lineWidth = Math.max(1.6, br * 0.9); c.beginPath(); c.arc(m, m, R0, a0, a1); c.stroke();
       c.strokeStyle = 'rgba(255,255,240,0.85)'; c.lineWidth = Math.max(0.6, br * 0.25); c.beginPath(); c.arc(m, m, R0 - br * 0.6, a0, a1); c.stroke();
-      c.strokeStyle = 'rgba(127,247,238,0.7)'; c.beginPath(); c.arc(m, m, R0 + br * 0.7, a0, a1); c.stroke();
+      c.strokeStyle = 'rgba(30,232,255,0.85)'; c.beginPath(); c.arc(m, m, R0 + br * 0.7, a0, a1); c.stroke();
       // scroll ends beside the badge
-      c.strokeStyle = '#ffd54a'; c.lineWidth = Math.max(1.2, br * 0.55);
+      c.strokeStyle = '#ffc21a'; c.lineWidth = Math.max(1.2, br * 0.55);
       for (const a of [a0, a1]) {
         const ex = m + Math.cos(a) * R0, ey = m + Math.sin(a) * R0, sx = Math.cos(a) > 0 ? 1 : -1;
         c.beginPath(); c.arc(ex - sx * br * 1.1, ey + br * 0.9, br * 1.2, -Math.PI / 2, sx > 0 ? Math.PI * 0.9 : Math.PI * 0.1, sx < 0); c.stroke();
@@ -680,13 +678,13 @@
       c.fillStyle = '#ffffff'; c.beginPath(); c.arc(m - br * 0.35, m - br * 0.38, br * 0.28, 0, TAU); c.fill();
       return b;
     };
-    S.bead = bead([255, 205, 40], 0.95);
+    S.bead = bead([255, 194, 26], 0.95);
     S.beadLow = bead(PAL.error, 0.95);
     S.beadDim = mk(Math.ceil(br * 7), Math.ceil(br * 7));
     if (S.beadDim) {
       const c = S.beadDim.x, m = S.beadDim.w / 2;
-      c.fillStyle = 'rgba(10,10,46,0.85)'; c.beginPath(); c.arc(m, m, br * 0.85, 0, TAU); c.fill();
-      c.strokeStyle = 'rgba(255,213,74,0.75)'; c.lineWidth = Math.max(1, br * 0.3); c.beginPath(); c.arc(m, m, br * 0.85, 0, TAU); c.stroke();
+      c.fillStyle = 'rgba(3,8,32,0.9)'; c.beginPath(); c.arc(m, m, br * 0.85, 0, TAU); c.fill();
+      c.strokeStyle = 'rgba(30,232,255,0.6)'; c.lineWidth = Math.max(1, br * 0.3); c.beginPath(); c.arc(m, m, br * 0.85, 0, TAU); c.stroke();
     }
   }
 
@@ -732,10 +730,10 @@
     const g = c.createLinearGradient(0, 0, 0, H);
     g.addColorStop(0, rgbStr(PAL.top));
     g.addColorStop(home ? 0.38 : 0.45, rgbStr(PAL.mid));
-    g.addColorStop(home ? 0.62 : 0.74, rgbStr(mix(PAL.mid, PAL.violet, 0.28)));
+    g.addColorStop(home ? 0.62 : 0.74, rgbStr(mix(PAL.mid, PAL.violet, 0.2)));
     g.addColorStop(1, rgbStr(PAL.hor));
     c.fillStyle = g; c.fillRect(0, 0, W, H);
-    // nebula clouds in violet, magenta and turquoise (added light, never muddy)
+    // restrained glow in electric blue and cyan (added light, never muddy)
     c.globalCompositeOperation = 'screen';
     const neb = (x, y, r, rgb, a) => {
       const ng = c.createRadialGradient(x, y, 0, x, y, r);
@@ -743,10 +741,10 @@
       c.fillStyle = ng; c.fillRect(x - r, y - r, r * 2, r * 2);
     };
     const R = Math.max(W, H);
-    neb(W * 0.12, H * 0.2, R * 0.42, PAL.violet, 0.34);
-    neb(W * 0.95, H * 0.36, R * 0.36, PAL.magenta, 0.2);
-    neb(W * 0.5, H * 0.95, R * 0.55, [25, 211, 197], 0.3);
-    neb(W * 0.3, H * 0.62, R * 0.3, [60, 90, 255], 0.22);
+    neb(W * 0.12, H * 0.2, R * 0.42, PAL.violet, 0.2);
+    neb(W * 0.95, H * 0.38, R * 0.34, PAL.cyan, 0.08);
+    neb(W * 0.5, H * 0.98, R * 0.55, PAL.cyan, 0.16);
+    neb(W * 0.32, H * 0.62, R * 0.3, [30, 70, 255], 0.2);
     c.globalCompositeOperation = 'source-over';
 
     // static stars: a dense field, tinted, with brighter glowing ones; more with each lamp switched off
@@ -755,7 +753,7 @@
     const area = Math.max(1, W * H / (360 * 640));
     const nStars = Math.min(520, Math.round((90 + glareOffCount() * 22) * area));
     const rnd = rng(1234);
-    const tints = [[255, 255, 255], [200, 255, 250], [255, 243, 190], [255, 200, 245], [210, 200, 255]];
+    const tints = [[255, 255, 255], [190, 250, 255], [255, 236, 160], [200, 225, 255], [170, 200, 255]];
     for (let i = 0; i < nStars; i++) {
       const x = rnd() * W, y = rnd() * skyBottom, s = 0.5 + rnd() * 1.2, a = (0.35 + rnd() * 0.6) * (1 - y / skyBottom * 0.45);
       c.fillStyle = rgbStr(tints[i % 5], a); c.fillRect(x, y, s, s);
@@ -766,7 +764,7 @@
     tw = { n: TN, x: new Float32Array(TN), y: new Float32Array(TN), s: new Float32Array(TN), p: new Float32Array(TN), c: new Uint8Array(TN) };
     for (let i = 0; i < TN; i++) {
       tw.x[i] = tr() * W; tw.y[i] = (home ? insets.top * 0.4 : insets.top * 0.6) + tr() * (skyBottom * (home ? 0.85 : 0.8));
-      tw.s[i] = 0.22 + tr() * 0.36; tw.p[i] = tr() * TAU; tw.c[i] = [10, 8, 7, 9, 10, 11][i % 6];
+      tw.s[i] = 0.22 + tr() * 0.36; tw.p[i] = tr() * TAU; tw.c[i] = [10, 8, 7, 8, 10, 11][i % 6];
     }
     tw.count = Math.min(TN, 22 + glareOffCount() * 4);
 
@@ -796,7 +794,7 @@
     }
     // vignette that frames the play area
     const vg = c.createRadialGradient(W / 2, H * 0.5, Math.min(W, H) * 0.45, W / 2, H * 0.5, Math.hypot(W, H) * 0.62);
-    vg.addColorStop(0, 'rgba(4,3,26,0)'); vg.addColorStop(1, 'rgba(4,3,26,0.6)');
+    vg.addColorStop(0, 'rgba(1,3,14,0)'); vg.addColorStop(1, 'rgba(1,3,14,0.66)');
     c.fillStyle = vg; c.fillRect(0, 0, W, H);
     if (!home) drawFrame(c);
     buildAurora();
@@ -812,10 +810,10 @@
       const x = side < 0 ? 3.5 : W - 3.5;
       c.strokeStyle = goldGrad(c, 0, y0, 0, y1); c.lineWidth = 1.6;
       c.beginPath(); c.moveTo(x, y0 + 14); c.lineTo(x, y1 - 14); c.stroke();
-      c.strokeStyle = 'rgba(127,247,238,0.55)'; c.lineWidth = 0.8;
+      c.strokeStyle = 'rgba(30,232,255,0.6)'; c.lineWidth = 0.8;
       c.beginPath(); c.moveTo(x - side * 2.6, y0 + 22); c.lineTo(x - side * 2.6, y1 - 22); c.stroke();
       // scroll curls at both ends and small jewels along the rail
-      c.strokeStyle = '#ffd54a'; c.lineWidth = 1.5;
+      c.strokeStyle = '#ffc21a'; c.lineWidth = 1.5;
       c.beginPath(); c.arc(x + side * -6, y0 + 14, 6, side < 0 ? Math.PI : 0, side < 0 ? Math.PI * 1.9 : -Math.PI * 0.9, side > 0); c.stroke();
       c.beginPath(); c.arc(x + side * -6, y1 - 14, 6, side < 0 ? Math.PI : 0, side < 0 ? Math.PI * 0.1 : Math.PI * 0.9, side < 0); c.stroke();
       const n = Math.max(2, Math.floor((y1 - y0) / 70));
@@ -823,12 +821,12 @@
         const yy = y0 + (y1 - y0) * i / n;
         c.fillStyle = goldGrad(c, 0, yy - 5, 0, yy + 5);
         c.beginPath(); c.moveTo(x, yy - 5); c.lineTo(x + 3, yy); c.lineTo(x, yy + 5); c.lineTo(x - 3, yy); c.closePath(); c.fill();
-        c.fillStyle = i % 2 ? rgbStr(PAL.magenta) : rgbStr(PAL.tealHi); c.beginPath(); c.arc(x, yy, 1.3, 0, TAU); c.fill();
+        c.fillStyle = i % 2 ? rgbStr(PAL.goldHi) : rgbStr(PAL.tealHi); c.beginPath(); c.arc(x, yy, 1.3, 0, TAU); c.fill();
       }
     }
   }
 
-  // aurora: soft ribbons of turquoise, violet and magenta light across the upper sky, on their own layer so they
+  // aurora: soft ribbons of cyan and electric-blue light across the upper sky, on their own layer so they
   // can breathe and drift each frame with one drawImage
   let aurora = null;
   function buildAurora() {
@@ -853,9 +851,9 @@
       c.globalAlpha = 1;
     };
     const top = insets.top;
-    ribbon(top + ah * 0.12, ah * 0.05, ah * 0.16, 1.2, 0.3, [25, 211, 197], PAL.violet, 0.16);
-    ribbon(top + ah * 0.26, ah * 0.07, ah * 0.12, 0.9, 2.1, PAL.violet, PAL.magenta, 0.12);
-    ribbon(top + ah * 0.05, ah * 0.04, ah * 0.1, 1.6, 4.0, PAL.tealHi, [60, 140, 255], 0.1);
+    ribbon(top + ah * 0.12, ah * 0.05, ah * 0.16, 1.2, 0.3, PAL.cyan, PAL.violet, 0.15);
+    ribbon(top + ah * 0.26, ah * 0.07, ah * 0.12, 0.9, 2.1, PAL.violet, [0, 170, 255], 0.11);
+    ribbon(top + ah * 0.05, ah * 0.04, ah * 0.1, 1.6, 4.0, PAL.tealHi, [40, 110, 255], 0.09);
     c.globalCompositeOperation = 'source-over';
     if ('filter' in c) c.filter = 'none';
   }
@@ -877,7 +875,7 @@
   function drawConstellation(c, k, sx0, sy0, sw, sh) {
     const C = CONST[k], bx = sx0 + C.box[0] * sw, by = sy0 + C.box[1] * sh, bw = C.box[2] * sw, bh = C.box[3] * sh;
     const P = C.st.map(p => [bx + p[0] * bw, by + p[1] * bh]);
-    c.strokeStyle = 'rgba(127,247,238,0.5)'; c.lineWidth = 1.2;
+    c.strokeStyle = 'rgba(30,232,255,0.6)'; c.lineWidth = 1.2;
     c.beginPath();
     for (const l of C.ln) { c.moveTo(P[l[0]][0], P[l[0]][1]); c.lineTo(P[l[1]][0], P[l[1]][1]); }
     c.stroke();
@@ -890,7 +888,7 @@
   function drawMoonDisc(c, cx, cy, r) {
     const il = clamp(moon.illumination === undefined ? 0.5 : moon.illumination, 0, 1);
     c.globalAlpha = 0.5 + 0.5 * il; blitC(c, SPR.soft, cx, cy, r * 6.4 / 96); blitC(c, SPR.teal, cx, cy, r * 4 / 64); c.globalAlpha = 1;
-    c.fillStyle = 'rgba(140,150,230,0.22)';
+    c.fillStyle = 'rgba(120,170,255,0.22)';
     c.beginPath(); c.arc(cx, cy, r, 0, TAU); c.fill();
     if (il < 0.01) { c.strokeStyle = 'rgba(220,230,250,0.35)'; c.lineWidth = 1; c.beginPath(); c.arc(cx, cy, r, 0, TAU); c.stroke(); return; }
     c.save();
@@ -903,7 +901,7 @@
     else c.ellipse(0, 0, a, r, 0, Math.PI / 2, Math.PI * 1.5, false);
     c.closePath();
     const mg = c.createRadialGradient(-r * 0.2, -r * 0.3, r * 0.1, 0, 0, r);
-    mg.addColorStop(0, '#fffdf2'); mg.addColorStop(1, '#ece6cc');
+    mg.addColorStop(0, '#ffffff'); mg.addColorStop(1, '#d6e4ff');
     c.fillStyle = mg; c.fill();
     c.clip();
     c.fillStyle = 'rgba(150,162,190,0.22)';
@@ -1203,7 +1201,7 @@
     const c = ctx;
     c.setTransform(DPR, 0, 0, DPR, 0, 0);
     c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
-    if (bg) c.drawImage(bg.c, 0, 0, W, H); else { c.fillStyle = '#06131a'; c.fillRect(0, 0, W, H); }
+    if (bg) c.drawImage(bg.c, 0, 0, W, H); else { c.fillStyle = '#02040c'; c.fillRect(0, 0, W, H); }
     const dawnOn = scene !== 'home' && dawn !== null;
     drawAurora(c, T);
     if (dawnOn) drawDawnSky(c, T);
@@ -1238,7 +1236,7 @@
       const p = t / WINFLASH, a = 0.62 * (p < 0.06 ? p / 0.06 : Math.pow(1 - (p - 0.06) / 0.94, 2));
       const r = Math.max(W, H) * (0.55 + 0.6 * easeOut(p));
       const g = c.createRadialGradient(winX, winY, 0, winX, winY, r);
-      g.addColorStop(0, 'rgba(255,250,220,0.9)'); g.addColorStop(0.15, 'rgba(255,243,168,0.6)'); g.addColorStop(0.42, 'rgba(127,247,238,0.3)'); g.addColorStop(0.75, 'rgba(255,79,216,0.12)'); g.addColorStop(1, 'rgba(139,92,255,0)');
+      g.addColorStop(0, 'rgba(255,252,230,0.95)'); g.addColorStop(0.15, 'rgba(255,224,102,0.65)'); g.addColorStop(0.42, 'rgba(30,232,255,0.3)'); g.addColorStop(0.75, 'rgba(47,102,255,0.14)'); g.addColorStop(1, 'rgba(47,102,255,0)');
       c.globalCompositeOperation = 'lighter'; c.globalAlpha = a; c.fillStyle = g; c.fillRect(0, 0, W, H);
       c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
     }
@@ -1287,10 +1285,10 @@
     const a = 0.22 + 0.78 * f;
     const y0 = Math.min(H, vis + insets.bottom * 0.35), y1 = vis - zone * (0.14 + 0.52 * f);
     const bg2 = c.createLinearGradient(0, y0, 0, Math.min(y1, y0 - 20));
-    bg2.addColorStop(0, rgbStr([255, 214, 70], 0.95 * a));
-    bg2.addColorStop(0.28, rgbStr([255, 120, 170], 0.8 * a));
-    bg2.addColorStop(0.62, rgbStr([255, 79, 216], 0.34 * a));
-    bg2.addColorStop(1, 'rgba(255,79,216,0)');
+    bg2.addColorStop(0, rgbStr([255, 210, 40], 0.95 * a));
+    bg2.addColorStop(0.28, rgbStr([255, 130, 0], 0.8 * a));
+    bg2.addColorStop(0.62, rgbStr([255, 50, 90], 0.34 * a));
+    bg2.addColorStop(1, 'rgba(255,50,90,0)');
     dawnBandG = bg2; GZ.bandTop = Math.max(0, Math.min(y1, y0 - 20));
   }
   function drawDawnSky(c, T) {
@@ -1345,10 +1343,11 @@
     return out;
   }
   function textOn(fill) {
-    // pick whichever theme text colour (--text or --bg) contrasts more with a capsule's fill
-    const lum = c3 => (0.2126 * c3[0] + 0.7152 * c3[1] + 0.0722 * c3[2]) / 255;
-    const lf = lum(fill);
-    return Math.abs(lum(PAL.text) - lf) >= Math.abs(lum(PAL.bgTok) - lf) ? PAL.text : PAL.bgTok;
+    // pick whichever theme text colour (--text or --bg) has the higher WCAG contrast with a capsule's fill
+    const lin = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    const lum = c3 => 0.2126 * lin(c3[0]) + 0.7152 * lin(c3[1]) + 0.0722 * lin(c3[2]);
+    const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    return cr(PAL.text, fill) >= cr(PAL.bgTok, fill) ? PAL.text : PAL.bgTok;
   }
   function capsule(c, x, y, w, h, fill, fillA, stroke, lw) {
     c.beginPath(); rr(c, x, y, w, h, h / 2);
@@ -1389,7 +1388,7 @@
       if (blinkT >= 0) { const p = (T - blinkT) / 0.16; if (p >= 1) { blinkT = -1; nextBlink = T + 3.5 + ((T * 997) % 3); } else f = Math.max(f, Math.sin(p * Math.PI)); }
     }
     if (yo > 0) f = Math.max(f, f + (0.97 - f) * yo);
-    const eyeCol = '#2b3150';
+    const eyeCol = '#0a1238';
     const ey = cy - r * 0.06, rx = r * 0.135, ry = r * 0.175;
     for (const sx of [-1, 1]) {
       const ex = cx + sx * r * 0.36;
@@ -1420,13 +1419,13 @@
       }
     }
     // mouth: always kind; a round "o" when she yawns
-    c.strokeStyle = '#b4566f'; c.lineCap = 'round'; c.lineWidth = Math.max(1.6, r * 0.065);
+    c.strokeStyle = '#d4301c'; c.lineCap = 'round'; c.lineWidth = Math.max(1.6, r * 0.065);
     if (doze) {
-      c.fillStyle = 'rgba(160,80,104,0.7)'; c.beginPath(); c.ellipse(cx, cy + r * 0.36, r * 0.07, r * 0.055, 0, 0, TAU); c.fill();
+      c.fillStyle = 'rgba(200,40,30,0.7)'; c.beginPath(); c.ellipse(cx, cy + r * 0.36, r * 0.07, r * 0.055, 0, 0, TAU); c.fill();
     } else if (yo > 0.05) {
       const mx = cx, my = cy + r * 0.36, mrx = r * (0.08 + 0.07 * yo), mry = r * (0.05 + 0.15 * yo);
-      c.fillStyle = '#7a2f4f'; c.beginPath(); c.ellipse(mx, my, mrx, mry, 0, 0, TAU); c.fill();
-      c.fillStyle = 'rgba(240,138,170,0.85)'; c.beginPath(); c.ellipse(mx, my + mry * 0.5, mrx * 0.6, mry * 0.35, 0, 0, TAU); c.fill();
+      c.fillStyle = '#8a0f1c'; c.beginPath(); c.ellipse(mx, my, mrx, mry, 0, 0, TAU); c.fill();
+      c.fillStyle = 'rgba(255,96,80,0.85)'; c.beginPath(); c.ellipse(mx, my + mry * 0.5, mrx * 0.6, mry * 0.35, 0, 0, TAU); c.fill();
       c.beginPath(); c.ellipse(mx, my, mrx, mry, 0, 0, TAU); c.stroke();
     } else {
       const mr = !gauge ? r * 0.27 : r * (0.25 - lidAmt * 0.12);
@@ -1565,7 +1564,7 @@
     for (const s of L.shelves) {
       const sp = SPR.shelf && SPR.shelf[Math.round(s.x1 - s.x0)];
       if (sp) c.drawImage(sp.c, s.x0 - sp.ox, s.y - 1 - sp.oy, sp.w, sp.h);
-      else { c.fillStyle = '#17c6c0'; c.beginPath(); rr(c, s.x0, s.y - 1, s.x1 - s.x0, d * 0.22, d * 0.06); c.fill(); }
+      else { c.fillStyle = '#1238b0'; c.beginPath(); rr(c, s.x0, s.y - 1, s.x1 - s.x0, d * 0.22, d * 0.06); c.fill(); }
     }
     const n = Math.min(shelf.jars.length, L.jars.length, MAXJ);
     for (let j = 0; j < n; j++) {
@@ -1597,7 +1596,7 @@
       if (alpha < 1 || sc !== 1) { c.save(); c.globalAlpha = alpha; c.translate(J.cx, J.bottom); c.scale(sc, sc); c.translate(-J.cx, -J.bottom); }
       const items = st.items, cnt = Math.max(0, items.length - fx.hidden[j]);
       const isSel = selected === j;
-      // halos behind the glass: the finished jar's colour + gold, or turquoise for the lifted jar
+      // halos behind the glass: the finished jar's colour + gold, or cyan for the lifted jar
       if (done && items.length) {
         const gcol = items[0].c | 0;
         const pulse = reduced ? 1 : 0.85 + 0.15 * Math.sin(T * 2.2 + j);
@@ -1614,7 +1613,7 @@
         c.globalCompositeOperation = 'source-over'; c.globalAlpha = alpha;
       }
       c.drawImage(SPR.jarBack.c, x - pad, y - pad, SPR.jarBack.w, SPR.jarBack.h);
-      // light inside the glass: turquoise when it holds fireflies, the firefly colour when finished
+      // light inside the glass: cyan when it holds fireflies, the firefly colour when finished
       if (cnt > 0 && SPR.innerGlow) {
         const ig = SPR.innerGlow, topY = slotY(J, cnt - 1) + oy, midY = (topY + J.bottom + oy) / 2;
         c.globalCompositeOperation = 'lighter';
@@ -2160,7 +2159,7 @@
       addP(10, T, 0.45, winX, winY, 7, Math.min(W, H) * 0.8);
       addP(5, T, 0.7, winX, winY, 7, big * 0.55);
       addP(5, T + 0.1, 0.8, winX, winY, 8, big * 0.75);
-      addP(5, T + 0.2, 0.9, winX, winY, 9, big * 0.95);
+      addP(5, T + 0.2, 0.9, winX, winY, 8, big * 0.95);
       // fireworks: the first bursts right away, the rest follow quickly
       const top = insets.top + 20, bot = Math.max(top + 60, winY);
       const lite = emaMs > 6;          // a slow device gets a lighter (still immediate) show

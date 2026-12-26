@@ -1,7 +1,7 @@
 // Builds dist/index.html from the source files. Usage: node tools/build.js  (run from src/)
 const fs = require('fs'), path = require('path');
 const src = path.resolve(__dirname, '..');
-const order = ['core.js', 'settings.js', 'moon.js', 'rules.js', 'levels.js', 'daily.js', 'audio.js', 'share.js', 'render.js', 'meta.js', 'ui.js', 'log.js', 'main.js'];
+const order = ['core.js', 'settings.js', 'moon.js', 'rules.js', 'levels.js', 'daily.js', 'events.js', 'audio.js', 'share.js', 'render.js', 'meta.js', 'ui.js', 'log.js', 'main.js'];
 const css = fs.readFileSync(path.join(src, 'styles.css'), 'utf8');
 const js = order.map(f => '/* ---- ' + f + ' ---- */\n' + fs.readFileSync(path.join(src, f), 'utf8')).join('\n');
 if (js.includes('</script')) throw new Error('a source file contains </script');
