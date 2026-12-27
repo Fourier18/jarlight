@@ -490,7 +490,9 @@
     } else {
       mainRow.push(btn('play', 'All ' + count + ' levels done: more soon', null, { cls: 'btn-main grow2', disabled: true }));
     }
-    setBars([title, stats], panelsHidden() ? [panelsBar(ev, s)] : [panelsBar(ev, s), topRow, notes], null, [mainRow, navBar('home')]);
+    // Build 5: the News & Events orb sits in the bottom row beside Play; with the panels hidden the sky is fully clear.
+    mainRow.unshift(newsOrb(ev, s));
+    setBars([title, stats], panelsHidden() ? [] : [topRow, notes], null, [mainRow, navBar('home')]);
   }
 
   // ---- Build 5: show or hide the Home panels so the whole hamlet can be seen ----
@@ -507,28 +509,22 @@
   function panelsSeen() { const st = store(); try { return JSON.parse((st && st.getItem(SEEN_KEY)) || 'null') || {}; } catch (e) { return {}; } }
   function markPanelsSeen(ev, s) { const st = store(); try { if (st) st.setItem(SEEN_KEY, JSON.stringify(panelsNow(ev, s))); } catch (e) { /* ignore */ } }
   function togglePanels() { panelsOff = !panelsOff; goHome(); }
-  function panelsBar(ev, s) {
-    const bar = el('div', 'panels-bar');
-    const hidden = panelsHidden();
-    if (!hidden) { markPanelsSeen(ev, s); add(bar, btn('panels', 'Hide panels', togglePanels, { cls: 'panels-btn', icon: '\u{1F441}' })); return bar; }
-    // Hidden: a badge counts what is new since the panels were last open, and a slim strip names it.
+  function newsOrb(ev, s) {
+    if (!panelsHidden()) {
+      markPanelsSeen(ev, s);
+      return btn('news', 'Hide news', togglePanels, { cls: 'btn-main news-orb', icon: '\u{1F3EE}' });
+    }
+    // Hidden: a gold badge counts what is new since the panels were last open.
     const now = panelsNow(ev, s), seen = panelsSeen();
     let fresh = 0;
     if (now.week !== seen.week) fresh++;
     if (now.daily !== seen.daily && !M('dailyPlayed', todayKey())) fresh++;
     if (now.streak !== seen.streak) fresh++;
-    const b = btn('panels', 'Show panels', togglePanels, { cls: 'panels-btn' + (fresh ? ' has-news' : ''), icon: '\u{1F441}' });
+    const b = btn('news', 'News & Events', togglePanels, { cls: 'btn-main news-orb' + (fresh ? ' has-news' : ''), icon: '\u{1F3EE}' });
     if (fresh) { const badge = el('span', 'panels-badge', String(fresh)); badge.setAttribute('aria-label', fresh + ' new'); add(b, badge); }
-    add(bar, b);
-    const bits = [];
-    const nt = tonightNight();
-    if (ev) bits.push(ev.name);
-    if (nt.holiday) bits.push(nt.holiday.name);
-    else if (nt.moon === 'full') bits.push('Full Moon Night');
-    bits.push(M('dailyPlayed', todayKey()) ? 'Tonight\u2019s Sky played' : 'Tonight\u2019s Sky ready');
-    add(bar, el('span', 'panels-strip', bits.join(' \u00b7 ')));
-    return bar;
+    return b;
   }
+
 
   // ------------------------------------------------------------------
   // Build 4: streaks plate, weekly events, moon and holiday nights
