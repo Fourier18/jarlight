@@ -982,7 +982,11 @@
     gestured = true;
     if (hidden || !(soundOn || musicOn)) return;
     if (!ctx && !createCtx()) return;
-    if (ctx.state !== 'running') resume();
+    if (ctx.state !== 'running') {
+      // As in Skybind: a tiny silent buffer inside the touch unlocks output on browsers that need it, then resume.
+      try { const b = ctx.createBuffer(1, 1, ctx.sampleRate), sb = ctx.createBufferSource(); sb.buffer = b; sb.connect(ctx.destination); sb.start(0); } catch (e) { /* ignore */ }
+      resume();
+    }
     if (musicOn) startAmbient();
   }
 
@@ -1031,6 +1035,10 @@
       }
     }
     if (doc && typeof doc.addEventListener === 'function') {
+      // As in Skybind: listen on the document too, including touchstart, so the earliest touch counts.
+      for (const ev of ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown']) {
+        try { doc.addEventListener(ev, onGesture, { capture: true, passive: true }); } catch (e) { /* ignore */ }
+      }
       doc.addEventListener('visibilitychange', onVisibility);
       hidden = !!doc.hidden;
     }
