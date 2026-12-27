@@ -497,6 +497,7 @@
     // Build 5: the News & Events orb sits in the bottom row beside Play; with the panels hidden the sky is fully clear.
     mainRow.unshift(newsOrb(ev, s));
     setBars([title, stats], panelsHidden() ? [] : [topRow, notes], null, [mainRow, navBar('home')]);
+    homeTips();
   }
 
   // ---- Build 5: show or hide the Home panels so the whole hamlet can be seen ----
@@ -529,6 +530,106 @@
     return b;
   }
 
+
+  // ---- Build 5: one short card the first time the player meets each system (no up-front tour) ----
+  // Each card shows once (remembered on this device) and can be skipped; Settings > How to play lists them all.
+  const TIPS_KEY = 'jarlight.tips.seen.v1';
+  const TIPS = [
+    { id: 'pour', title: 'Pouring', icon: '\u{1FAD9}', lines: [
+      'Tap a jar, then tap the jar to pour into. The top fireflies pour onto the same colour or into an empty jar, as many as fit.',
+      'A jar is finished when it holds every firefly of one colour. Finish every colour to win the level.'] },
+    { id: 'light', title: 'Stars light the hamlet', icon: '\u2B50', lines: [
+      'Every win gives you Stars. Spend them on Home with the gold Light button to light windows, lamps and lanterns in the hamlet.',
+      'Each lane has 6 tasks. Light all 6 and its constellation comes back to the sky, with a lane chest of Glimmers and boosters.'] },
+    { id: 'glimmers', title: 'Glimmers', icon: '\u2726', lines: [
+      'Glimmers come from wins: 3 a level, 6 on hard levels, 5 for Tonight\u2019s Sky and 10 from each lane chest.',
+      'Spend them in the Shop on boosters, or on extra moves when a level is close.'] },
+    { id: 'boosters', title: 'Boosters', icon: '\u{1F3EE}', lines: [
+      'Spare Jar adds one empty jar to the shelf. Lantern wakes every sleeping firefly.',
+      'Both buttons sit under the shelf in each level. Lane chests and glow streaks also give them free.'] },
+    { id: 'sleeping', title: 'Sleeping fireflies', icon: '\u{1F4A4}', lines: [
+      'A sleeping firefly hides its colour. It wakes when it reaches the top of its jar, and a jar can\u2019t be finished while one sleeps in it.',
+      'A Lantern wakes them all at once.'] },
+    { id: 'lids', title: 'Dew-stuck lids', icon: '\u{1F512}', lines: [
+      'A jar with a lid can\u2019t be poured into or out of. Finish any jar and every stuck lid opens.'] },
+    { id: 'moves', title: 'Granny Moon\u2019s moves', icon: '\u{1F315}', lines: [
+      'Granny Moon counts the moves you have left. When she runs out, she dozes off and the level ends.',
+      'Undo takes back a pour and Restart starts the shelf again. Extra moves are only offered when they can still win.'] },
+    { id: 'daily', title: 'Tonight\u2019s Sky', icon: '\u{1F319}', lines: [
+      'One new puzzle each night, the same all day. A win pays 1 Star and 5 Glimmers, and 2 Stars on full moon and holiday nights.',
+      'Play it on days in a row to build your daily streak.'] },
+    { id: 'events', title: 'Weekly events', icon: '\u{1F4C5}', lines: [
+      'One free event runs each week, Monday to Sunday. It adds something to your wins while it lasts.',
+      'Moon and holiday nights change Tonight\u2019s Sky. The News & Events button on Home shows what is on now.'] },
+    { id: 'streaks', title: 'Streaks', icon: '\u{1F525}', lines: [
+      'Glow streak counts first-try wins in a row from level 11. Three in a row start the next level with a free Lantern.',
+      'Daily streak counts the days in a row you win Tonight\u2019s Sky.'] },
+    { id: 'clock', title: 'Swift time and dawn', icon: '\u23F1', lines: [
+      'From level 11 each level has a Swift time: finish inside it for 2 extra Glimmers.',
+      'From level 25 each level also has a dawn limit: finish before dawn breaks. The clock starts on your first pour.'] },
+    { id: 'album', title: 'Constellation album', icon: '\u2728', lines: [
+      'Each lane you finish in the hamlet brings one constellation back. The album keeps every one you restore, with its story.'] }
+  ];
+  function tipsSeen() { const st = store(); try { return JSON.parse((st && st.getItem(TIPS_KEY)) || 'null') || {}; } catch (e) { return {}; } }
+  function markTip(ids) { const st = store(); const seen = tipsSeen(); for (const id of ids) seen[id] = 1; try { if (st) st.setItem(TIPS_KEY, JSON.stringify(seen)); } catch (e) { /* ignore */ } }
+  function tipById(id) { return TIPS.find(t => t.id === id) || null; }
+  function tipBox(t) {
+    const box = el('div', 'tip-body');
+    for (const ln of t.lines) add(box, el('p', 'dialog-text', ln));
+    return box;
+  }
+  // Shows the card once; then() runs after it is closed, or at once when the card was seen before.
+  function tipOnce(id, then) {
+    const t = tipById(id);
+    if (!t || tipsSeen()[id] || dialogOpen) { if (then) then(); return false; }
+    markTip([id]);
+    openDialog({ title: t.icon + ' ' + t.title, cls: 'dialog-tip', lines: [tipBox(t), el('p', 'dialog-text dim', 'All of these are in Settings > How to play.')], buttons: [
+      { id: 'tip-ok', label: 'Got it', primary: true, onClick: () => { if (then) then(); } },
+      { id: 'tip-skip', label: 'Skip all tips', onClick: () => { markTip(TIPS.map(x => x.id)); if (then) then(); } }
+    ] });
+    return true;
+  }
+  // Home: at most one card per visit, after any other dialog has had its turn.
+  function homeTips() {
+    setTimeout(() => {
+      if (screen !== 'home' || dialogOpen) return;
+      const s = meta();
+      const task = M('nextTask');
+      const order = [];
+      if (task && s.stars >= task.cost) order.push('light');
+      if (s.glimmers > 0 && s.level >= 2) order.push('glimmers');
+      if (s.level >= 3) order.push('boosters');
+      if (M('eventInfo') && s.level >= 3) order.push('events');
+      if (s.streak > 0 || (M('dailyStreak', todayKey()) | 0) > 0) order.push('streaks');
+      if (s.level >= 11) order.push('clock');
+      if (s.album && s.album.length) order.push('album');
+      const seen = tipsSeen();
+      const next = order.find(id => !seen[id]);
+      if (next) tipOnce(next);
+    }, 450);
+  }
+  function showHowTo() {
+    closeDialog(); stopSkyTimer();
+    game = null; screen = 'howto';
+    setScene('home', 'home');
+    V('setGauge', null); V('showHand', null);
+    setHamlet();
+    const sheet = el('section', 'sheet howto-sheet');
+    add(sheet, el('h2', 'sheet-title', 'How to play'));
+    for (const t of TIPS) {
+      const card = el('article', 'howto-card');
+      const ic = el('span', 'howto-icon', t.icon); ic.setAttribute('aria-hidden', 'true');
+      const txt = el('div', 'howto-text');
+      add(txt, el('h3', 'howto-name', t.title));
+      for (const ln of t.lines) add(txt, el('p', 'sheet-text', ln));
+      add(card, ic, txt);
+      add(sheet, card);
+    }
+    add(sheet, btn('tips-reset', 'Show the tip cards again', () => { const st = store(); try { if (st) st.removeItem(TIPS_KEY); } catch (e) { /* ignore */ } toast('Tip cards will show again as you meet each part.'); }, { cls: 'btn-big' }));
+    const title = el('div', 'top-title'); add(title, el('span', 'app-name', 'How to play'));
+    const stats = el('div', 'top-stats'); add(stats, ...countsStats());
+    setBars([btn('back', 'Settings', showSettings, { cls: 'top-btn', icon: '\u2190' }), title, stats], [sheet], navBar('settings'));
+  }
 
   // ------------------------------------------------------------------
   // Build 4: streaks plate, weekly events, moon and holiday nights
@@ -612,6 +713,7 @@
     const title = el('div', 'top-title'); add(title, el('span', 'app-name', 'Events'));
     const stats = el('div', 'top-stats'); add(stats, ...countsStats());
     setBars([homeButton(), title, stats], [sheet], navBar('events'));
+    tipOnce('events');
   }
 
   function lightTask() {
@@ -687,6 +789,14 @@
     V('showHand', game.hand ? game.hand.steps[0] : null);
     if (def.sleeping && def.sleeping.length) M('markSeen', 'sleeping');
     if (def.lids && def.lids.length) M('markSeen', 'lids');
+    {
+      const levelTips = [];
+      if (mode !== 'daily' && def.budget != null) levelTips.push('moves');
+      if (def.sleeping && def.sleeping.length) levelTips.push('sleeping');
+      if (def.lids && def.lids.length) levelTips.push('lids');
+      const runTips = () => { const seen = tipsSeen(); const id = levelTips.find(x => !seen[x]); if (id) tipOnce(id, runTips); };
+      runTips();
+    }
     dawnTo(game.timer ? dawnFrac(game.timer) : null);
     updateGauge();
     renderGameChrome();
@@ -1179,6 +1289,7 @@
   // ------------------------------------------------------------------
   function openDaily() {
     closeDialog();
+    if (!tipsSeen().daily) { tipOnce('daily', openDaily); return; }
     const key = todayKey();
     const played = M('dailyPlayed', key);
     if (played) { showDailyResult({ key, result: played }); return; }
@@ -1354,6 +1465,7 @@
     const title = el('div', 'top-title'); add(title, el('span', 'app-name', 'Album'));
     const stats = el('div', 'top-stats'); add(stats, ...countsStats());
     setBars([homeButton(), title, stats], [sheet], navBar('album'));
+    tipOnce('album');
   }
 
   // ------------------------------------------------------------------
@@ -1367,7 +1479,7 @@
     setHamlet();
     // Build 3: no theme picker (Joshua: the game has its own colours).
     const sheet = el('section', 'sheet');
-    add(sheet, el('h2', 'sheet-title', 'Settings'), el('h3', 'sheet-sub', 'Sound and motion'));
+    add(sheet, el('h2', 'sheet-title', 'Settings'), btn('howto', 'How to play', showHowTo, { cls: 'btn-big btn-primary', icon: '\u{1F4D6}', sub: 'Every rule and reward, in one place' }), el('h3', 'sheet-sub', 'Sound and motion'));
     const sw = el('div', 'switch-list');
     [['sound', 'Sound', 'Pours, corks and chimes'], ['music', 'Music', 'Home and level tunes'], ['vibration', 'Vibration', 'Short buzz on pours'], ['reducedMotion', 'Reduced motion', 'Fewer moving lights']].forEach(([k, label, hint]) => {
       const on = !!setting(k, k !== 'reducedMotion');
@@ -1432,6 +1544,7 @@
     const title = el('div', 'top-title'); add(title, el('span', 'app-name', 'Shop'));
     const stats = el('div', 'top-stats'); add(stats, ...countsStats());
     setBars([homeButton(), title, stats], [sheet], navBar('shop'));
+    tipOnce('boosters');
   }
 
   // ------------------------------------------------------------------
