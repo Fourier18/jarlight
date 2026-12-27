@@ -610,6 +610,16 @@ html.reduced-motion .pulse { box-shadow: 0 0 0 1.5px rgba(1, 3, 14, 0.9), 0 4px 
 .daily-info .big-line { font-size: 20px; }
 .img-feedback { min-height: 22px; margin: 2px 0; font-weight: 700; color: var(--teal-hi); }
 
+/* Build 5: Home panels toggle. A slim bar under the top bar; hiding the panels shows the whole hamlet. */
+.mid-home .panels-bar { flex: 0 0 auto; }
+.panels-bar { display: flex; align-items: center; gap: 8px; max-width: 100%; pointer-events: none; }
+.panels-btn { position: relative; flex: 0 0 auto; min-height: 44px; padding: 4px 14px; border-radius: 22px; flex-direction: row; gap: 6px; pointer-events: auto; }
+.panels-btn .btn-icon { width: 26px; height: 26px; font-size: 15px; margin: 0; }
+.panels-btn .btn-label { font-size: 16px; line-height: 1.1; }
+.panels-btn.has-news { box-shadow: 0 0 0 2px var(--gold), 0 0 16px rgba(255, 194, 26, 0.55); }
+.panels-badge { position: absolute; top: -7px; right: -7px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--gold); color: #03061a; font-size: 14px; font-weight: 700; line-height: 22px; text-align: center; box-shadow: 0 0 10px rgba(255, 194, 26, 0.7); }
+.panels-strip { flex: 1 1 auto; min-width: 0; padding: 5px 12px; border-radius: 16px; background: rgba(5, 10, 30, 0.72); border: 1px solid var(--border); color: var(--text); font-size: 15px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -3231,6 +3241,7 @@ globalThis.JL = globalThis.JL || {}; JL.MUSIC = {"home":"SUQzBAAAAAFJH1RJVDIAAAA
   let animUntil = 0;
   let pending = null, pendingTimer = null;
   let levelWindows = [], winCursor = 0, focusPos = null;
+  let homeLit = null, litCelebrate = false; // build 5: windows lit on Home last time, and whether a new light should be celebrated
   let tw = null;                // twinkle stars {x,y,s,p,n}
   let bgFront = null, frontY = 0; // level scene: hamlet strip layer drawn in front of the dawn glow
   // dawn (time pressure) and the Granny Moon move gauge
@@ -4117,6 +4128,13 @@ globalThis.JL = globalThis.JL || {}; JL.MUSIC = {"home":"SUQzBAAAAAFJH1RJVDIAAAA
     smoothHill(c, [[-10, t + hh * 0.86], [P[0][0] - 95 * P[0][2], P[0][1]], [P[0][0] + 95 * P[0][2], P[0][1]], [sx + sw * 0.5, t + hh * 0.87], [P[1][0] - 95 * P[1][2], P[1][1]], [P[1][0] + 95 * P[1][2], P[1][1]], [W + 10, t + hh * 0.85]], H);
     drawLane(c, 0, P[0][0], P[0][1], P[0][2], rgbStr(PAL.front), homeWin);
     drawLane(c, 1, P[1][0], P[1][1], P[1][2], rgbStr(PAL.front), homeWin);
+    // Build 5: a window that has just been lit gets its own moment of glory (glow, ring and sparks).
+    {
+      const now = {};
+      homeWin.forEach((w, i) => { if (w.lit) now[w.lane + ':' + i] = w; });
+      if (homeLit && litCelebrate) for (const k in now) if (!homeLit[k]) celebrateWindow(now[k].x, now[k].y, u);
+      homeLit = now; litCelebrate = false;
+    }
     // the night-keeper with a lantern on the path
     const kx = sx + sw * 0.5, ky = t + hh * 0.87, ks = u;
     blitC(c, SPR.warm, kx + 7 * ks, ky - 9 * ks, 0.5 * ks);
@@ -5083,6 +5101,20 @@ globalThis.JL = globalThis.JL || {}; JL.MUSIC = {"home":"SUQzBAAAAAFJH1RJVDIAAAA
     }
   }
 
+  function celebrateWindow(x, y, u) {
+    if (reduced) return;
+    const T = nowS();
+    let p = allocP();
+    if (p) { p.on = true; p.kind = 3; p.x0 = x; p.y0 = y; p.t0 = T; p.dur = 1.6; p.c = 10; p.size = 2.4 * Math.max(0.6, u); }
+    for (let r = 0; r < 2; r++) { p = allocP(); if (p) { p.on = true; p.kind = 5; p.x0 = x; p.y0 = y; p.t0 = T + r * 0.18; p.dur = 0.9; p.c = r ? 8 : 10; p.size = 46 * Math.max(0.6, u); } }
+    for (let q = 0; q < 16; q++) {
+      p = allocP(); if (!p) break;
+      const ang = q / 16 * TAU, v = (26 + (q % 3) * 10) * Math.max(0.6, u);
+      p.on = true; p.kind = 4; p.t0 = T + (q % 4) * 0.04; p.dur = 0.9; p.x0 = x; p.y0 = y; p.vx = Math.cos(ang) * v; p.vy = Math.sin(ang) * v; p.c = q % 2 ? 10 : 8; p.size = 0.35;
+    }
+    animUntil = Math.max(animUntil, T + 1.8); dirty = true;
+  }
+
   function spawnPop(x, y, c, T) {
     if (reduced) return;
     const p = allocP(); if (!p) return;
@@ -5171,7 +5203,9 @@ globalThis.JL = globalThis.JL || {}; JL.MUSIC = {"home":"SUQzBAAAAAFJH1RJVDIAAAA
       if (Array.isArray(h.lanes)) for (let i = 0; i < 5; i++) lanes[i] = clamp(h.lanes[i] | 0, 0, 6);
       let focus = h.focus;
       if (typeof focus !== 'number') { focus = lanes.findIndex(v => v < 6); if (focus < 0) focus = 4; }
+      const more = hamlet && hamlet.lanes && lanes.some((v, i) => v > (hamlet.lanes[i] | 0));
       hamlet = { lanes: lanes, focus: clamp(focus | 0, 0, 4) };
+      if (more) litCelebrate = true; // the next Home draw celebrates the newly lit windows
       bgDirty = true; dirty = true;
     },
     setLevel(state) {
@@ -6304,7 +6338,44 @@ globalThis.JL = globalThis.JL || {}; JL.MUSIC = {"home":"SUQzBAAAAAFJH1RJVDIAAAA
     } else {
       mainRow.push(btn('play', 'All ' + count + ' levels done: more soon', null, { cls: 'btn-main grow2', disabled: true }));
     }
-    setBars([title, stats], [topRow, notes], null, [mainRow, navBar('home')]);
+    setBars([title, stats], panelsHidden() ? [panelsBar(ev, s)] : [panelsBar(ev, s), topRow, notes], null, [mainRow, navBar('home')]);
+  }
+
+  // ---- Build 5: show or hide the Home panels so the whole hamlet can be seen ----
+  // Each time the game opens the panels show first, so their news is seen once per session; once hidden they stay
+  // hidden for the rest of that session (also after levels), and open again the next time the game is opened.
+  const SEEN_KEY = 'jarlight.panels.seen.v1';
+  let panelsOff = false;
+  function store() { try { return globalThis.localStorage || null; } catch (e) { return null; } }
+  function panelsHidden() { return panelsOff; }
+  function panelsNow(ev, s) {
+    const played = !!M('dailyPlayed', todayKey());
+    return { week: ev ? ev.name + ':' + (ev.start || ev.week || '') : '', daily: todayKey() + ':' + (played ? 1 : 0), streak: (s.streak | 0) + ':' + (M('dailyStreak', todayKey()) | 0) };
+  }
+  function panelsSeen() { const st = store(); try { return JSON.parse((st && st.getItem(SEEN_KEY)) || 'null') || {}; } catch (e) { return {}; } }
+  function markPanelsSeen(ev, s) { const st = store(); try { if (st) st.setItem(SEEN_KEY, JSON.stringify(panelsNow(ev, s))); } catch (e) { /* ignore */ } }
+  function togglePanels() { panelsOff = !panelsOff; goHome(); }
+  function panelsBar(ev, s) {
+    const bar = el('div', 'panels-bar');
+    const hidden = panelsHidden();
+    if (!hidden) { markPanelsSeen(ev, s); add(bar, btn('panels', 'Hide panels', togglePanels, { cls: 'panels-btn', icon: '\u{1F441}' })); return bar; }
+    // Hidden: a badge counts what is new since the panels were last open, and a slim strip names it.
+    const now = panelsNow(ev, s), seen = panelsSeen();
+    let fresh = 0;
+    if (now.week !== seen.week) fresh++;
+    if (now.daily !== seen.daily && !M('dailyPlayed', todayKey())) fresh++;
+    if (now.streak !== seen.streak) fresh++;
+    const b = btn('panels', 'Show panels', togglePanels, { cls: 'panels-btn' + (fresh ? ' has-news' : ''), icon: '\u{1F441}' });
+    if (fresh) { const badge = el('span', 'panels-badge', String(fresh)); badge.setAttribute('aria-label', fresh + ' new'); add(b, badge); }
+    add(bar, b);
+    const bits = [];
+    const nt = tonightNight();
+    if (ev) bits.push(ev.name);
+    if (nt.holiday) bits.push(nt.holiday.name);
+    else if (nt.moon === 'full') bits.push('Full Moon Night');
+    bits.push(M('dailyPlayed', todayKey()) ? 'Tonight\u2019s Sky played' : 'Tonight\u2019s Sky ready');
+    add(bar, el('span', 'panels-strip', bits.join(' \u00b7 ')));
+    return bar;
   }
 
   // ------------------------------------------------------------------

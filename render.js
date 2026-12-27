@@ -63,6 +63,7 @@
   let animUntil = 0;
   let pending = null, pendingTimer = null;
   let levelWindows = [], winCursor = 0, focusPos = null;
+  let homeLit = null, litCelebrate = false; // build 5: windows lit on Home last time, and whether a new light should be celebrated
   let tw = null;                // twinkle stars {x,y,s,p,n}
   let bgFront = null, frontY = 0; // level scene: hamlet strip layer drawn in front of the dawn glow
   // dawn (time pressure) and the Granny Moon move gauge
@@ -949,6 +950,13 @@
     smoothHill(c, [[-10, t + hh * 0.86], [P[0][0] - 95 * P[0][2], P[0][1]], [P[0][0] + 95 * P[0][2], P[0][1]], [sx + sw * 0.5, t + hh * 0.87], [P[1][0] - 95 * P[1][2], P[1][1]], [P[1][0] + 95 * P[1][2], P[1][1]], [W + 10, t + hh * 0.85]], H);
     drawLane(c, 0, P[0][0], P[0][1], P[0][2], rgbStr(PAL.front), homeWin);
     drawLane(c, 1, P[1][0], P[1][1], P[1][2], rgbStr(PAL.front), homeWin);
+    // Build 5: a window that has just been lit gets its own moment of glory (glow, ring and sparks).
+    {
+      const now = {};
+      homeWin.forEach((w, i) => { if (w.lit) now[w.lane + ':' + i] = w; });
+      if (homeLit && litCelebrate) for (const k in now) if (!homeLit[k]) celebrateWindow(now[k].x, now[k].y, u);
+      homeLit = now; litCelebrate = false;
+    }
     // the night-keeper with a lantern on the path
     const kx = sx + sw * 0.5, ky = t + hh * 0.87, ks = u;
     blitC(c, SPR.warm, kx + 7 * ks, ky - 9 * ks, 0.5 * ks);
@@ -1915,6 +1923,20 @@
     }
   }
 
+  function celebrateWindow(x, y, u) {
+    if (reduced) return;
+    const T = nowS();
+    let p = allocP();
+    if (p) { p.on = true; p.kind = 3; p.x0 = x; p.y0 = y; p.t0 = T; p.dur = 1.6; p.c = 10; p.size = 2.4 * Math.max(0.6, u); }
+    for (let r = 0; r < 2; r++) { p = allocP(); if (p) { p.on = true; p.kind = 5; p.x0 = x; p.y0 = y; p.t0 = T + r * 0.18; p.dur = 0.9; p.c = r ? 8 : 10; p.size = 46 * Math.max(0.6, u); } }
+    for (let q = 0; q < 16; q++) {
+      p = allocP(); if (!p) break;
+      const ang = q / 16 * TAU, v = (26 + (q % 3) * 10) * Math.max(0.6, u);
+      p.on = true; p.kind = 4; p.t0 = T + (q % 4) * 0.04; p.dur = 0.9; p.x0 = x; p.y0 = y; p.vx = Math.cos(ang) * v; p.vy = Math.sin(ang) * v; p.c = q % 2 ? 10 : 8; p.size = 0.35;
+    }
+    animUntil = Math.max(animUntil, T + 1.8); dirty = true;
+  }
+
   function spawnPop(x, y, c, T) {
     if (reduced) return;
     const p = allocP(); if (!p) return;
@@ -2003,7 +2025,9 @@
       if (Array.isArray(h.lanes)) for (let i = 0; i < 5; i++) lanes[i] = clamp(h.lanes[i] | 0, 0, 6);
       let focus = h.focus;
       if (typeof focus !== 'number') { focus = lanes.findIndex(v => v < 6); if (focus < 0) focus = 4; }
+      const more = hamlet && hamlet.lanes && lanes.some((v, i) => v > (hamlet.lanes[i] | 0));
       hamlet = { lanes: lanes, focus: clamp(focus | 0, 0, 4) };
+      if (more) litCelebrate = true; // the next Home draw celebrates the newly lit windows
       bgDirty = true; dirty = true;
     },
     setLevel(state) {

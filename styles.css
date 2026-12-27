@@ -597,3 +597,13 @@ html.reduced-motion .pulse { box-shadow: 0 0 0 1.5px rgba(1, 3, 14, 0.9), 0 4px 
 .daily-info .sheet-text { margin: 1px 0; }
 .daily-info .big-line { font-size: 20px; }
 .img-feedback { min-height: 22px; margin: 2px 0; font-weight: 700; color: var(--teal-hi); }
+
+/* Build 5: Home panels toggle. A slim bar under the top bar; hiding the panels shows the whole hamlet. */
+.mid-home .panels-bar { flex: 0 0 auto; }
+.panels-bar { display: flex; align-items: center; gap: 8px; max-width: 100%; pointer-events: none; }
+.panels-btn { position: relative; flex: 0 0 auto; min-height: 44px; padding: 4px 14px; border-radius: 22px; flex-direction: row; gap: 6px; pointer-events: auto; }
+.panels-btn .btn-icon { width: 26px; height: 26px; font-size: 15px; margin: 0; }
+.panels-btn .btn-label { font-size: 16px; line-height: 1.1; }
+.panels-btn.has-news { box-shadow: 0 0 0 2px var(--gold), 0 0 16px rgba(255, 194, 26, 0.55); }
+.panels-badge { position: absolute; top: -7px; right: -7px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--gold); color: #03061a; font-size: 14px; font-weight: 700; line-height: 22px; text-align: center; box-shadow: 0 0 10px rgba(255, 194, 26, 0.7); }
+.panels-strip { flex: 1 1 auto; min-width: 0; padding: 5px 12px; border-radius: 16px; background: rgba(5, 10, 30, 0.72); border: 1px solid var(--border); color: var(--text); font-size: 15px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }

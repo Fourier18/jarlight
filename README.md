@@ -24,6 +24,8 @@ There is also a private copy on Claude ([Jarlight](https://claude.ai/artifact/AR
 - **Tonight's Sky** is a free daily puzzle that follows the real moon phase, with a result picture and text you can share. Full moon and holiday nights pay extra stars.
 - **Events:** a different event runs each week (Firefly Festival, Glow Week, Swift Week, Starfall Week). The Events screen on Home shows this week, the next three weeks and the coming moon and holiday nights.
 - **Streaks:** Home shows your glow streak (levels won on the first try in a row) and your daily streak.
+- **Hide panels:** each time the game opens, Home shows the streak, Events and news panels first. Tap **Hide panels** to see the whole hamlet; they stay hidden until you next open the game. While hidden, a slim line names this week's event and Tonight's Sky, and a badge on **Show panels** counts what's new.
+- **Lighting the hamlet:** each window you light glows and sparkles as it comes on.
 - Extra moves are only offered when the game has checked that they can still win the level.
 - **Music:** "Firefly Jar Evening" plays on Home and "Garden Puzzle" during levels and Tonight's Sky, each looping. Music starts as the game opens; if your browser holds sound until you touch the screen, it starts on your first touch.
 - **Settings** has switches for sound, music, vibration and reduced motion.
