@@ -1625,7 +1625,7 @@ globalThis.JL = globalThis.JL || {}; JL.MUSIC = {"home":"SUQzBAAAAAFJH1RJVDIAAAA
   function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
   function lerp(a, b, t) { return a + (b - a) * t; }
 
-  const MAX_VOICES = 48;
+  const MAX_VOICES = 16;     // build 5: a light effects load so a phone never stutters
   const MUSIC_VOICES = 32;   // music never takes the last 16 voices, so effects always sound
   const SILENT = 0.0001;
   const LOOKAHEAD = 0.12;    // seconds of music scheduled ahead of the audio clock
@@ -1731,7 +1731,7 @@ globalThis.JL = globalThis.JL || {}; JL.MUSIC = {"home":"SUQzBAAAAAFJH1RJVDIAAAA
     let p;
     try { p = ctx.resume(); } catch (e) { resumePending = false; return; }
     if (p && typeof p.then === 'function') {
-      p.then(() => { resumePending = false; if (musicOn && !hidden) startAmbient(); },
+      p.then(() => { resumePending = false; },
         () => { resumePending = false; });
     } else resumePending = false;
   }
@@ -2432,63 +2432,43 @@ globalThis.JL = globalThis.JL || {}; JL.MUSIC = {"home":"SUQzBAAAAAFJH1RJVDIAAAA
   }
 
   // ================= music (build 5): Joshua's two tracks =================
-  // Home plays "Firefly Jar Evening", levels and Tonight's Sky play "Garden Puzzle". Both are embedded in the page
-  // as base64 (JL.MUSIC, written by tools/build.js), decoded with Web Audio and looped through the music bus, so the
-  // Music switch, volume and ducking apply. The audio context is made as the page opens and the Home track starts at
-  // once; where the browser holds audio until a first touch, the same track simply begins on that touch.
-  // No tempo following. The generative engine above is kept only for offline renders.
-  const TRACK_GAIN = 0.7;
-  const bufs = {}, decoding = {}, tracks = {};
-  let curTrack = null, wantTrack = null;
+  // Home plays "Firefly Jar Evening", levels and Tonight's Sky play "Garden Puzzle". Each plays on its own looping
+  // HTML audio element, fully separate from the Web Audio graph the sound effects use, so nothing a tap does can
+  // touch the music: no ducking, no compressor, no restarts. Scene changes only switch Home and level tracks.
+  // The tracks are embedded in the page (JL.MUSIC, base64, written by tools/build.js) and played from blob URLs.
+  // Music tries to start as the page opens; where the browser holds sound until a touch, the first touch starts it.
+  // The generative engine above is never started in play (only the offline render hook uses it).
+  const MUSIC_VOL = 0.6;
+  const tracks = {};
   function trackFor(name) { return name === 'home' ? 'home' : 'level'; }
-  function decodeTrack(name) {
-    if (bufs[name]) return Promise.resolve(bufs[name]);
-    if (decoding[name]) return decoding[name];
+  function getTrack(name) {
+    if (tracks[name]) return tracks[name];
     const b64 = JL.MUSIC && JL.MUSIC[name];
-    if (!b64 || !ctx || typeof atob !== 'function') return Promise.resolve(null);
-    let u8;
-    try { const bin = atob(b64); u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); }
-    catch (e) { return Promise.resolve(null); }
-    decoding[name] = new Promise(res => {
-      let done = false;
-      const ok = buf => { if (done) return; done = true; bufs[name] = buf; res(buf); };
-      const bad = e => { if (done) return; done = true; decoding[name] = null; if (typeof console !== 'undefined') console.error('[audio:track]', name, e); res(null); };
-      try { const p = ctx.decodeAudioData(u8.buffer, ok, bad); if (p && typeof p.then === 'function') p.then(ok, bad); }
-      catch (e) { bad(e); }
-    });
-    return decoding[name];
+    const A = globalThis.Audio, U = globalThis.URL, B = globalThis.Blob;
+    if (!b64 || !A || !U || !B || typeof atob !== 'function') return null;
+    try {
+      const bin = atob(b64), u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      const el = new A();
+      el.loop = true; el.preload = 'auto'; el.volume = MUSIC_VOL;
+      el.src = U.createObjectURL(new B([u8], { type: 'audio/mpeg' }));
+      tracks[name] = { el: el };
+      return tracks[name];
+    } catch (e) {
+      if (typeof console !== 'undefined') console.error('[audio:track]', name, e);
+      return null;
+    }
   }
-  function fadeTrack(name, fast) {
-    const tr = tracks[name];
-    if (!tr || !ctx) return;
-    delete tracks[name];
-    const t = ctx.currentTime;
-    try { tr.g.gain.setTargetAtTime(SILENT, t, fast ? 0.05 : 0.4); tr.src.stop(t + (fast ? 0.3 : 2.2)); } catch (e) { /* ignore */ }
-    tr.src.onended = () => disc([tr.src, tr.g]);
+  function syncMusic() {
+    const want = musicOn && !hidden ? trackFor(scene) : null;
+    for (const k of ['home', 'level']) {
+      if (k !== want) { const tr = tracks[k]; if (tr && !tr.el.paused) { try { tr.el.pause(); } catch (e) { /* ignore */ } } continue; }
+      const tr = getTrack(k);
+      if (tr && tr.el.paused) { try { const pr = tr.el.play(); if (pr && typeof pr.catch === 'function') pr.catch(() => {}); } catch (e) { /* ignore */ } }
+    }
   }
-  function startAmbient() {
-    if (!ctx || !musicOn || hidden || !musicBus) return;
-    const want = trackFor(scene);
-    wantTrack = want;
-    if (curTrack === want && tracks[want]) return;
-    decodeTrack(want).then(buf => {
-      if (!buf || !ctx || wantTrack !== want || !musicOn || hidden) return;
-      if (curTrack === want && tracks[want]) return;
-      for (const k in tracks) if (k !== want) fadeTrack(k, false);
-      try {
-        const t = ctx.currentTime;
-        const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
-        const g = ctx.createGain(); g.gain.setValueAtTime(SILENT, t); g.gain.setTargetAtTime(TRACK_GAIN, t, 0.35);
-        src.connect(g); g.connect(musicBus); src.start(t);
-        tracks[want] = { src: src, g: g };
-        curTrack = want;
-      } catch (e) { if (typeof console !== 'undefined') console.error('[audio:track]', e); }
-    });
-  }
-  function stopAmbient(fast) {
-    curTrack = null; wantTrack = null;
-    for (const k in tracks) fadeTrack(k, fast);
-  }
+  function startAmbient() { syncMusic(); }
+  function stopAmbient() { for (const k in tracks) { try { tracks[k].el.pause(); } catch (e) { /* ignore */ } } }
 
   // ---------- tension ----------
   function setTension(v) { tens.manual = clampN(v, 0, 1, 0); }
@@ -2537,7 +2517,7 @@ globalThis.JL = globalThis.JL || {}; JL.MUSIC = {"home":"SUQzBAAAAAFJH1RJVDIAAAA
       const v = variantFor(scene);
       if (v !== amb.variant) { amb.variant = v; amb.forceNew = true; } // new arrangement from the next bar
     }
-    if (musicOn && !hidden && ctx && wantTrack && wantTrack !== trackFor(scene)) startAmbient(); // crossfade to the other track
+    syncMusic(); // switch Home and level tracks
     if (ctx && musicBus) {
       try {
         const t = ctx.currentTime;
@@ -2550,12 +2530,12 @@ globalThis.JL = globalThis.JL || {}; JL.MUSIC = {"home":"SUQzBAAAAAFJH1RJVDIAAAA
   // Start/stop music and suspend the context when nothing can sound (saves battery).
   function refresh() {
     clearTimeout(suspendTimer); suspendTimer = null;
+    syncMusic();
     const want = !hidden && (soundOn || musicOn);
     if (!ctx && want) createCtx(); // made as the page opens (build 5), not only after a touch
     if (!ctx) return;
     if (want) {
       if (ctx.state !== 'running') resume();
-      if (musicOn) startAmbient(); else stopAmbient(false);
     } else {
       stopAmbient(hidden);
       if (hidden) suspend();
@@ -2586,13 +2566,15 @@ globalThis.JL = globalThis.JL || {}; JL.MUSIC = {"home":"SUQzBAAAAAFJH1RJVDIAAAA
   function onGesture() {
     gestured = true;
     if (hidden || !(soundOn || musicOn)) return;
+    // Music: only a track that is wanted and still paused (held until a touch) is started; a playing track is never touched.
+    if (musicOn) syncMusic();
+    if (!soundOn) return;
     if (!ctx && !createCtx()) return;
     if (ctx.state !== 'running') {
       // As in Skybind: a tiny silent buffer inside the touch unlocks output on browsers that need it, then resume.
       try { const b = ctx.createBuffer(1, 1, ctx.sampleRate), sb = ctx.createBufferSource(); sb.buffer = b; sb.connect(ctx.destination); sb.start(0); } catch (e) { /* ignore */ }
       resume();
     }
-    if (musicOn) startAmbient();
   }
 
   function onVisibility() {
@@ -2613,18 +2595,18 @@ globalThis.JL = globalThis.JL || {}; JL.MUSIC = {"home":"SUQzBAAAAAFJH1RJVDIAAAA
       on('jarDone', d => { play('jarDone', d); buzz('jar'); });
       on('wake', d => play('wake', d));
       on('unlock', d => play('unlock', d));
-      on('win', d => { resetTension(); duck(0.4, 1.8); play('win', d); buzz('win'); });
-      on('fail', d => { resetTension(); duck(0.4, 2.2); play('fail', d); });
+      on('win', d => { resetTension(); play('win', d); buzz('win'); });
+      on('fail', d => { resetTension(); play('fail', d); });
       on('jam', d => play('jam', d));
       on('button', d => play('button', d));
       on('taskDone', d => play('taskDone', d));
-      on('laneDone', d => { duck(0.5, 2.0); play('laneDone', d); });
+      on('laneDone', d => play('laneDone', d));
       on('settings', applySettings);
       on('scene', d => setScene(d && d.name));
       on('movesLow', d => { onMovesLow(d); play('movesLow', d); });
       on('timer', onTimer);
       on('timeLow', d => { onTimeLow(d); play('timeLow', d); });
-      on('dawn', d => { resetTension(); duck(0.35, 3.2); play('dawn', d); });
+      on('dawn', d => { resetTension(); play('dawn', d); });
       on('swift', d => play('swift', d));
     }
     const w = globalThis.window, doc = globalThis.document;
@@ -2649,11 +2631,8 @@ globalThis.JL = globalThis.JL || {}; JL.MUSIC = {"home":"SUQzBAAAAAFJH1RJVDIAAAA
     }
     // Build 5: start the audio as soon as the game opens, as Skybind does. If the browser holds audio until a touch,
     // the context stays suspended with the Home track queued, and the first touch (onGesture) lets it play.
-    if (!hidden && (soundOn || musicOn) && createCtx()) {
-      try { if (typeof ctx.addEventListener === 'function') ctx.addEventListener('statechange', () => { if (ctx && ctx.state === 'running' && musicOn && !hidden) startAmbient(); }); } catch (e) { /* ignore */ }
-      resume();
-      if (musicOn) startAmbient();
-    }
+    syncMusic();
+    if (!hidden && soundOn && createCtx()) resume();
   }
 
   // Test/tool hook: drive the music into an OfflineAudioContext (Chrome) to render it. Only works before
@@ -2678,7 +2657,7 @@ globalThis.JL = globalThis.JL || {}; JL.MUSIC = {"home":"SUQzBAAAAAFJH1RJVDIAAAA
     get supported() { return !!AC(); },
     get tension() { return tensionNow(); },
     _debug() { return { ctx, voices, ambient: !!amb, soundOn, musicOn, vibrateOn, hidden, scene, gestured }; },
-    _track() { return { cur: curTrack, want: wantTrack, decoded: Object.keys(bufs), state: ctx ? ctx.state : null }; },
+    _track() { const o = {}; for (const k in tracks) o[k] = { paused: tracks[k].el.paused, time: tracks[k].el.currentTime }; return o; },
     _music() {
       return amb ? { bpm: amb.bpm, ten: amb.ten, tension: tensionNow(), variant: amb.variant, section: amb.secName,
         bar: amb.bar, step: amb.step, nextTime: amb.nextTime, count: amb.count } : null;
