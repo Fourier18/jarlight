@@ -1332,7 +1332,7 @@
     const sheet = el('section', 'sheet');
     add(sheet, el('h2', 'sheet-title', 'Settings'), el('h3', 'sheet-sub', 'Sound and motion'));
     const sw = el('div', 'switch-list');
-    [['sound', 'Sound', 'Pours, corks and chimes'], ['music', 'Music', 'Marimba tunes and crickets'], ['vibration', 'Vibration', 'Short buzz on pours'], ['reducedMotion', 'Reduced motion', 'Fewer moving lights']].forEach(([k, label, hint]) => {
+    [['sound', 'Sound', 'Pours, corks and chimes'], ['music', 'Music', 'Home and level tunes'], ['vibration', 'Vibration', 'Short buzz on pours'], ['reducedMotion', 'Reduced motion', 'Fewer moving lights']].forEach(([k, label, hint]) => {
       const on = !!setting(k, k !== 'reducedMotion');
       add(sw, btn('switch-' + k, label + ': ' + (on ? 'On' : 'Off'), () => { call('settings', 'set', k, !on); }, { cls: 'switch' + (on ? ' on' : ''), role: 'switch', checked: on, sub: hint }));
     });

@@ -11,6 +11,8 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  // Music streams with range requests, which some phones need answered by the server, so it is left to the network.
+  if (/\.mp3$/i.test(url.pathname) || req.headers.has('range')) return;
   const isFont = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
   if (req.mode === 'navigate' || (url.origin === location.origin && /\.html$/.test(url.pathname))) {
     // network first for pages

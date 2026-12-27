@@ -535,7 +535,7 @@
     a.bar = 0; a.step = 0;
   }
 
-  function startAmbient(manual) {
+  function startGenerative(manual) {
     if (amb || !ctx || !musicOn || hidden || !musicBus) return;
     try {
       const t = ctx.currentTime + 0.05;
@@ -803,7 +803,7 @@
     o._t0 = t; track(o, nodes, a.live);
   }
 
-  function stopAmbient(fast) {
+  function stopGenerative(fast) {
     const a = amb;
     if (!a) return;
     amb = null;
@@ -825,6 +825,57 @@
       try { o.stop(end); } catch (e) { done(); }
     }
     if (!all.length) disc(nodes);
+  }
+
+  // ================= music (build 5): Joshua's two tracks =================
+  // Home plays "Firefly Jar Evening", levels and Tonight's Sky play "Gentle Swung Pulse". Each loops, starts on the
+  // first tap, and goes through the music bus, so the Music switch, the volume and the ducking under wins still apply.
+  // The tracks don't follow the tension (no tempo change). The generative engine above is kept only for offline renders.
+  const TRACK_URL = { home: 'music/home.mp3', level: 'music/level.mp3' };
+  const TRACK_GAIN = 0.7;
+  const tracks = {};
+  let curTrack = null;
+  function trackFor(name) { return name === 'home' ? 'home' : 'level'; }
+  function getTrack(name) {
+    if (tracks[name]) return tracks[name];
+    const A = globalThis.Audio;
+    if (!A || !ctx || !musicBus) return null;
+    try {
+      const el = new A();
+      el.loop = true; el.preload = 'auto'; el.src = TRACK_URL[name];
+      const src = ctx.createMediaElementSource(el);
+      const g = ctx.createGain(); g.gain.value = SILENT;
+      src.connect(g); g.connect(musicBus);
+      tracks[name] = { el: el, src: src, g: g, pauseTimer: null };
+      return tracks[name];
+    } catch (e) {
+      if (typeof console !== 'undefined') console.error('[audio:track]', e);
+      return null;
+    }
+  }
+  function fadeTrack(name, fast) {
+    const tr = tracks[name];
+    if (!tr || !ctx) return;
+    try { tr.g.gain.setTargetAtTime(SILENT, ctx.currentTime, fast ? 0.05 : 0.4); } catch (e) { /* ignore */ }
+    clearTimeout(tr.pauseTimer);
+    tr.pauseTimer = setTimeout(() => { if (curTrack !== name) { try { tr.el.pause(); } catch (e) { /* ignore */ } } }, fast ? 300 : 2200);
+  }
+  function startAmbient() {
+    if (!ctx || !musicOn || hidden || !musicBus) return;
+    const want = trackFor(scene);
+    const cur = tracks[want];
+    if (curTrack === want && cur && !cur.el.paused) return;
+    for (const k in tracks) if (k !== want) fadeTrack(k, false);
+    const tr = getTrack(want);
+    if (!tr) return;
+    curTrack = want;
+    clearTimeout(tr.pauseTimer);
+    try { tr.g.gain.setTargetAtTime(TRACK_GAIN, ctx.currentTime, 0.5); } catch (e) { /* ignore */ }
+    try { const p = tr.el.play(); if (p && typeof p.catch === 'function') p.catch(() => {}); } catch (e) { /* ignore */ }
+  }
+  function stopAmbient(fast) {
+    curTrack = null;
+    for (const k in tracks) fadeTrack(k, fast);
   }
 
   // ---------- tension ----------
@@ -873,6 +924,7 @@
       const v = variantFor(scene);
       if (v !== amb.variant) { amb.variant = v; amb.forceNew = true; } // new arrangement from the next bar
     }
+    if (curTrack && curTrack !== trackFor(scene)) startAmbient(); // crossfade to the other track
     if (ctx && musicBus) {
       try {
         const t = ctx.currentTime;
@@ -986,7 +1038,7 @@
     musicBus.gain.value = musicLevel(); if (musicSend) musicSend.gain.value = musicLevel();
     if (opts.tension != null) setTension(opts.tension);
     musicOn = true; hidden = false;
-    startAmbient(true);
+    startGenerative(true);
     const a = amb;
     return (h) => { if (amb === a) schedule(a, h); };
   }
@@ -998,6 +1050,7 @@
     get supported() { return !!AC(); },
     get tension() { return tensionNow(); },
     _debug() { return { ctx, voices, ambient: !!amb, soundOn, musicOn, vibrateOn, hidden, scene, gestured }; },
+    _track() { return curTrack ? { name: curTrack, url: TRACK_URL[curTrack], paused: !tracks[curTrack] || tracks[curTrack].el.paused } : null; },
     _music() {
       return amb ? { bpm: amb.bpm, ten: amb.ten, tension: tensionNow(), variant: amb.variant, section: amb.secName,
         bar: amb.bar, step: amb.step, nextTime: amb.nextTime, count: amb.count } : null;

@@ -1,6 +1,6 @@
 // Builds the GitHub Pages site: the game as an installable web app plus an install page.
 // Run after tools/build.js:  node tools/build.js && node tools/build-pages.js [outDir]
-// Writes index.html (the game), install.html, manifest.webmanifest, sw.js and icons/ to outDir (default: the repo root).
+// Writes index.html (the game), install.html, manifest.webmanifest, sw.js, icons/ and music/ to outDir (default: the repo root).
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
 const out = path.resolve(process.argv[2] || root);
@@ -25,4 +25,10 @@ fs.writeFileSync(path.join(out, 'sw.js'), fs.readFileSync(path.join(src, 'sw.tem
 fs.copyFileSync(path.join(src, 'manifest.webmanifest'), path.join(out, 'manifest.webmanifest'));
 fs.copyFileSync(path.join(src, 'install.html'), path.join(out, 'install.html'));
 for (const f of fs.readdirSync(path.join(src, 'icons'))) fs.copyFileSync(path.join(src, 'icons', f), path.join(out, 'icons', f));
-console.log('Pages site (v' + ver + ') written to ' + out + ': index.html, install.html, manifest.webmanifest, sw.js, icons/');
+// music tracks (src/music), referenced by audio.js as music/home.mp3 and music/level.mp3
+const mus = path.join(root, 'music');
+if (path.resolve(mus) !== path.resolve(out, 'music')) {
+  fs.mkdirSync(path.join(out, 'music'), { recursive: true });
+  for (const f of fs.readdirSync(mus)) fs.copyFileSync(path.join(mus, f), path.join(out, 'music', f));
+}
+console.log('Pages site (v' + ver + ') written to ' + out + ': index.html, install.html, manifest.webmanifest, sw.js, icons/, music/');
