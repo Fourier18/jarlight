@@ -132,7 +132,11 @@
       for (const c of BOTTOM_STEPS) if (c) bottomEl.classList.remove(c);
       if (bottomEl.classList.contains('rows')) {
         // home: the main button row stays a row (its labels wrap); the nav row can stack.
-        for (const r of bottomEl.querySelectorAll('.bar-row')) stepFit(r, BOTTOM_STEPS);
+        // Build 5: Home's main row (News & Events, Light, Play) always stays one row; its labels wrap and shrink instead.
+        for (const r of bottomEl.querySelectorAll('.bar-row')) {
+          if (r.querySelector('.news-orb')) { r.classList.add('home-main-row'); continue; }
+          stepFit(r, BOTTOM_STEPS);
+        }
       } else stepFit(bottomEl, BOTTOM_STEPS);
     } catch (e) { console.error('[ui] fit', e); }
   }

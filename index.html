@@ -630,6 +630,18 @@ html:not(.reduced-motion) .news-orb.has-news { animation: newsPulse 2.4s ease-in
 @keyframes newsPulse { 0%, 100% { box-shadow: 0 0 0 3px var(--gold), 0 0 14px rgba(255, 194, 26, 0.45), 0 5px 0 #06123d; } 50% { box-shadow: 0 0 0 3px var(--gold), 0 0 28px rgba(255, 194, 26, 0.85), 0 5px 0 #06123d; } }
 .news-orb .panels-badge { top: -4px; right: -4px; }
 
+/* Build 5: Home's main row keeps one geometry in every state: News & Events orb, then Light, then Play, side by side. */
+.home-main-row { display: flex !important; flex-wrap: nowrap !important; align-items: stretch; gap: 8px; }
+.home-main-row > .btn-main:not(.news-orb) { min-width: 0; flex-basis: 0; }
+.home-main-row > .btn-main.grow2 { flex-grow: 2; }
+.home-main-row > .btn-main.grow1 { flex-grow: 1; }
+.home-main-row > .btn-main:not(.news-orb) .btn-label,
+.home-main-row > .btn-main:not(.news-orb) .btn-sub { overflow-wrap: anywhere; hyphens: auto; }
+@media (max-width: 400px) {
+  .home-main-row > .btn-main:not(.news-orb) .btn-label { font-size: 18px; line-height: 1.12; }
+  .home-main-row > .btn-main:not(.news-orb) .btn-sub { font-size: 15px; }
+}
+
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -5990,7 +6002,11 @@ globalThis.JL = globalThis.JL || {}; JL.MUSIC = {"home":"SUQzBAAAAAFJH1RJVDIAAAA
       for (const c of BOTTOM_STEPS) if (c) bottomEl.classList.remove(c);
       if (bottomEl.classList.contains('rows')) {
         // home: the main button row stays a row (its labels wrap); the nav row can stack.
-        for (const r of bottomEl.querySelectorAll('.bar-row')) stepFit(r, BOTTOM_STEPS);
+        // Build 5: Home's main row (News & Events, Light, Play) always stays one row; its labels wrap and shrink instead.
+        for (const r of bottomEl.querySelectorAll('.bar-row')) {
+          if (r.querySelector('.news-orb')) { r.classList.add('home-main-row'); continue; }
+          stepFit(r, BOTTOM_STEPS);
+        }
       } else stepFit(bottomEl, BOTTOM_STEPS);
     } catch (e) { console.error('[ui] fit', e); }
   }
