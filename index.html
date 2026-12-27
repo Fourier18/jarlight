@@ -1682,13 +1682,21 @@ globalThis.JL = globalThis.JL || {}; JL.MUSIC = {"home":"SUQzBAAAAAFJH1RJVDIAAAA
   }
 
   function buildGraph() {
+    // Build 5: the music goes around the effects compressor straight to the master, so effects never squeeze it.
+    // Only a gentle safety limiter sits after everything is summed.
     master = ctx.createGain(); master.gain.value = 0.9;
-    comp = ctx.createDynamicsCompressor();
+    let lim = null;
+    try {
+      lim = ctx.createDynamicsCompressor();
+      setP(lim.threshold, -3); setP(lim.knee, 0); setP(lim.ratio, 20); setP(lim.attack, 0.003); setP(lim.release, 0.1);
+      master.connect(lim); lim.connect(ctx.destination);
+    } catch (e) { master.connect(ctx.destination); }
+    comp = ctx.createDynamicsCompressor();   // effects only
     setP(comp.threshold, -16); setP(comp.knee, 10); setP(comp.ratio, 4);
     setP(comp.attack, 0.004); setP(comp.release, 0.25);
-    comp.connect(master); master.connect(ctx.destination);
+    comp.connect(master);
     sfx = ctx.createGain(); sfx.gain.value = 1; sfx.connect(comp);
-    duckG = ctx.createGain(); duckG.gain.value = 1; duckG.connect(comp);
+    duckG = ctx.createGain(); duckG.gain.value = 1; duckG.connect(master);
     musicBus = ctx.createGain(); musicBus.gain.value = musicLevel(); musicBus.connect(duckG);
     try {
       const conv = ctx.createConvolver();
@@ -2511,8 +2519,9 @@ globalThis.JL = globalThis.JL || {}; JL.MUSIC = {"home":"SUQzBAAAAAFJH1RJVDIAAAA
     if (!ctx || !duckG) return;
     try {
       const t = ctx.currentTime;
-      duckG.gain.setTargetAtTime(depth, t, 0.08);
-      duckG.gain.setTargetAtTime(1, t + hold, 0.7);
+      const d = Math.max(0.75, depth); // build 5: shallow, slow dips so the song is never cut
+      duckG.gain.setTargetAtTime(d, t, 0.3);
+      duckG.gain.setTargetAtTime(1, t + hold, 1.2);
     } catch (e) { /* ignore */ }
   }
 
