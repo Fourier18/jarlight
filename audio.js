@@ -828,7 +828,7 @@
   }
 
   // ================= music (build 5): Joshua's two tracks =================
-  // Home plays "Firefly Jar Evening", levels and Tonight's Sky play "Gentle Swung Pulse". Both are embedded in the page
+  // Home plays "Firefly Jar Evening", levels and Tonight's Sky play "Garden Puzzle". Both are embedded in the page
   // as base64 (JL.MUSIC, written by tools/build.js), decoded with Web Audio and looped through the music bus, so the
   // Music switch, volume and ducking apply. The audio context is made as the page opens and the Home track starts at
   // once; where the browser holds audio until a first touch, the same track simply begins on that touch.

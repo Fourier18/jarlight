@@ -25,7 +25,7 @@ There is also a private copy on Claude ([Jarlight](https://claude.ai/artifact/AR
 - **Events:** a different event runs each week (Firefly Festival, Glow Week, Swift Week, Starfall Week). The Events screen on Home shows this week, the next three weeks and the coming moon and holiday nights.
 - **Streaks:** Home shows your glow streak (levels won on the first try in a row) and your daily streak.
 - Extra moves are only offered when the game has checked that they can still win the level.
-- **Music:** one track plays on Home and another during levels, each looping. Music starts as the game opens; if your browser holds sound until you touch the screen, it starts on your first touch.
+- **Music:** "Firefly Jar Evening" plays on Home and "Garden Puzzle" during levels and Tonight's Sky, each looping. Music starts as the game opens; if your browser holds sound until you touch the screen, it starts on your first touch.
 - **Settings** has switches for sound, music, vibration and reduced motion.
 
 There are 60 levels and five lanes of the hamlet to light. Progress saves in your browser.
