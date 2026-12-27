@@ -650,6 +650,10 @@ html:not(.reduced-motion) .news-orb.has-news { animation: newsPulse 2.4s ease-in
 .howto-text .sheet-text { margin: 0 0 4px; }
 .howto-sheet > .btn-big { margin-top: 10px; }
 
+/* Build 5: the count badge inherited the button's dark text outline, which turned its dark number into a blob. */
+#ui .panels-badge { text-shadow: none; color: #03061a; font-size: 15px; font-weight: 800; line-height: 1; display: inline-flex; align-items: center; justify-content: center;
+  min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; border: 2px solid #03061a; box-sizing: border-box; font-variant-numeric: tabular-nums; z-index: 2; }
+
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
