@@ -4,7 +4,11 @@ Jarlight is a calm night-time sorting puzzle game for phones. Glowing fireflies 
 
 The game has its own vivid night look: deep navy, electric cyan and gold, with glowing fireflies, ornate glass jars and a celebration the moment the last jar fills.
 
-**Play it:** [Jarlight](https://claude.ai/artifact/ARHTMDyoPG2BPjEGRsAr9b). The link is private and opens while you're signed in to Claude. It runs in a phone or desktop browser.
+**Play it:** [fourier18.github.io/jarlight](https://fourier18.github.io/jarlight/) in any phone or desktop browser.
+
+**Install it on your phone:** [fourier18.github.io/jarlight/install.html](https://fourier18.github.io/jarlight/install.html) has the steps for Android and iPhone. Installed, it opens full screen from your home screen and works with no connection once it has loaded.
+
+There is also a private copy on Claude ([Jarlight](https://claude.ai/artifact/ARHTMDyoPG2BPjEGRsAr9b)) that opens while you're signed in to Claude.
 
 ## How to play
 
@@ -35,6 +39,8 @@ node tools/build.js
 
 This builds the whole game into one file, `dist/index.html`. Open that file in a browser to play.
 
+To update the GitHub Pages site after a change, run `node tools/build.js && node tools/build-pages.js`. It writes the installable game (`index.html`), the install page (`install.html`), `manifest.webmanifest`, `sw.js` (offline support) and `icons/` to the repo root. The install page and icons live in `pages/`; `node tools/make-icons.js` redraws the icons (it needs the npm `canvas` package).
+
 Other commands:
 
 - `node tools/test-rules.js` runs the rules, moon and level tests.
@@ -47,6 +53,7 @@ Other commands:
 - `render.js`: the scene drawn on a canvas.
 - `ui.js`, `meta.js`, `styles.css`: the screens, progress and styles.
 - `audio.js`, `share.js`, `settings.js`, `log.js`, `main.js`: sound and music made in code, the share card, settings, the play log and start-up.
-- `tools/`: the build script, the level generator, the level check and the tests.
+- `pages/`: the install page, the web app manifest, the offline service worker and the icons for the GitHub Pages site.
+- `tools/`: the build scripts, the icon drawer, the level generator, the level check and the tests.
 
 The game is plain JavaScript with a canvas. It uses no engine or libraries, and the Fredoka font loads from Google Fonts.

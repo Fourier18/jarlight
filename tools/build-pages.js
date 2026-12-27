@@ -1,0 +1,28 @@
+// Builds the GitHub Pages site: the game as an installable web app plus an install page.
+// Run after tools/build.js:  node tools/build.js && node tools/build-pages.js [outDir]
+// Writes index.html (the game), install.html, manifest.webmanifest, sw.js and icons/ to outDir (default: the repo root).
+const fs = require('fs'), path = require('path');
+const root = path.join(__dirname, '..');
+const out = path.resolve(process.argv[2] || root);
+const src = path.join(root, 'pages');
+let html = fs.readFileSync(path.join(root, 'dist', 'index.html'), 'utf8');
+const ver = (/JL\.VERSION\s*=\s*'([^']+)'/.exec(fs.readFileSync(path.join(root, 'core.js'), 'utf8')) || [])[1] || 'dev';
+const head = [
+  '<link rel="manifest" href="manifest.webmanifest">',
+  '<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">',
+  '<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">',
+  '<meta name="mobile-web-app-capable" content="yes">',
+  '<meta name="apple-mobile-web-app-capable" content="yes">',
+  '<meta name="apple-mobile-web-app-title" content="Jarlight">',
+  '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">'
+].join('\n');
+const reg = "<script>if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });</script>";
+if (!/<\/head>/i.test(html) || !/<\/body>/i.test(html)) throw new Error('dist/index.html has no </head> or </body>');
+html = html.replace(/<\/head>/i, head + '\n</head>').replace(/<\/body>/i, reg + '\n</body>');
+fs.mkdirSync(path.join(out, 'icons'), { recursive: true });
+fs.writeFileSync(path.join(out, 'index.html'), html);
+fs.writeFileSync(path.join(out, 'sw.js'), fs.readFileSync(path.join(src, 'sw.template.js'), 'utf8').replace(/__VERSION__/g, ver));
+fs.copyFileSync(path.join(src, 'manifest.webmanifest'), path.join(out, 'manifest.webmanifest'));
+fs.copyFileSync(path.join(src, 'install.html'), path.join(out, 'install.html'));
+for (const f of fs.readdirSync(path.join(src, 'icons'))) fs.copyFileSync(path.join(src, 'icons', f), path.join(out, 'icons', f));
+console.log('Pages site (v' + ver + ') written to ' + out + ': index.html, install.html, manifest.webmanifest, sw.js, icons/');
