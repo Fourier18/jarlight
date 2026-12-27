@@ -25,7 +25,7 @@ There is also a private copy on Claude ([Jarlight](https://claude.ai/artifact/AR
 - **Events:** a different event runs each week (Firefly Festival, Glow Week, Swift Week, Starfall Week). The Events screen on Home shows this week, the next three weeks and the coming moon and holiday nights.
 - **Streaks:** Home shows your glow streak (levels won on the first try in a row) and your daily streak.
 - Extra moves are only offered when the game has checked that they can still win the level.
-- **Music:** one track plays on Home and another during levels, each looping from your first tap.
+- **Music:** one track plays on Home and another during levels, each looping. Music starts as the game opens; if your browser holds sound until you touch the screen, it starts on your first touch.
 - **Settings** has switches for sound, music, vibration and reduced motion.
 
 There are 60 levels and five lanes of the hamlet to light. Progress saves in your browser.
@@ -54,8 +54,8 @@ Other commands:
 - `render.js`: the scene drawn on a canvas.
 - `ui.js`, `meta.js`, `styles.css`: the screens, progress and styles.
 - `audio.js`, `share.js`, `settings.js`, `log.js`, `main.js`: the sound effects and music player, the share card, settings, the play log and start-up.
-- `music/`: the two music tracks, `home.mp3` (Home) and `level.mp3` (levels and Tonight's Sky), which loop while you play.
+- `music/`: the two music tracks, `home.mp3` (Home) and `level.mp3` (levels and Tonight's Sky). The build embeds them in `index.html`, so the game is still one file.
 - `pages/`: the install page, the web app manifest, the offline service worker and the icons for the GitHub Pages site.
 - `tools/`: the build scripts, the icon drawer, the level generator, the level check and the tests.
 
-The game is plain JavaScript with a canvas. It uses no engine or libraries, and the Fredoka font loads from Google Fonts. The game page and its `music/` folder must be served together (as GitHub Pages does).
+The game is plain JavaScript with a canvas. It uses no engine or libraries, and the Fredoka font loads from Google Fonts.

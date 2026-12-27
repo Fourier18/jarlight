@@ -5,12 +5,18 @@ const order = ['core.js', 'settings.js', 'moon.js', 'rules.js', 'levels.js', 'da
 const css = fs.readFileSync(path.join(src, 'styles.css'), 'utf8');
 const js = order.map(f => '/* ---- ' + f + ' ---- */\n' + fs.readFileSync(path.join(src, f), 'utf8')).join('\n');
 if (js.includes('</script')) throw new Error('a source file contains </script');
+// Music tracks (music/home.mp3, music/level.mp3) are embedded as base64 so the page needs no other files,
+// the same way Skybind carries its songs. audio.js decodes them with Web Audio.
+const musicDir = path.join(src, 'music');
+const music = {};
+for (const k of ['home', 'level']) { const f = path.join(musicDir, k + '.mp3'); if (fs.existsSync(f)) music[k] = fs.readFileSync(f).toString('base64'); }
+const musicJs = 'globalThis.JL = globalThis.JL || {}; JL.MUSIC = ' + JSON.stringify(music) + ';';
 const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#0b1033">
+<meta name="theme-color" content="#050a1e">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap">
@@ -23,6 +29,9 @@ ${css}
 <body>
 <canvas id="scene" aria-label="Jarlight game scene"></canvas>
 <div id="ui"></div>
+<script>
+${musicJs}
+</script>
 <script>
 ${js}
 </script>
