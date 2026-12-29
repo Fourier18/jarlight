@@ -9,6 +9,28 @@
   const HKEY = 'jarlight.playlog.all.v1';      // every record kept on this device
   const SKEY = 'jarlight.playlog.sent.v1';     // time of the last send
   const HMAX = 4000;
+  // Build 5: each record is also posted to Joshua's Google Form "Game play logs" (shared by his games).
+  const FORM = { url: 'https://docs.google.com/forms/d/e/1FAIpQLScaUR_ki4sBqw53oiicYDeNYYXtuatYTSIbqQOokoAD3YgjWg/formResponse',
+    game: 'entry.1989775646', version: 'entry.1667316869', record: 'entry.959500977' };
+  const FKEY = 'jarlight.playlog.form.v1';      // records waiting to post to the form
+  function formOn() { return !!(FORM.url && FORM.game && FORM.version && FORM.record); }
+  function readF() { try { return JSON.parse(localStorage.getItem(FKEY) || '[]') || []; } catch (e) { return []; } }
+  function writeF(q) { try { localStorage.setItem(FKEY, JSON.stringify(q.slice(-1000))); } catch (e) { /* ignore */ } }
+  let posting = false;
+  function postForm() {
+    if (!formOn() || posting || typeof fetch !== 'function') return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    const q = readF(); if (!q.length) return;
+    posting = true;
+    const it = q[0];
+    const body = new URLSearchParams();
+    body.set(FORM.game, 'Jarlight'); body.set(FORM.version, String(it.v || JL.VERSION || ''));
+    body.set(FORM.record, JSON.stringify(it));
+    // The form answers without CORS headers, so the reply can't be read; a fetch that resolves means it arrived.
+    fetch(FORM.url, { method: 'POST', mode: 'no-cors', body, keepalive: true })
+      .then(() => { const now = readF(); if (now.length && now[0].id === it.id) now.shift(); writeF(now); posting = false; setTimeout(postForm, 400); })
+      .catch(() => { posting = false; });
+  }
   let db = null, last = null, logged = new WeakSet();
 
   function readQ() { try { return JSON.parse(localStorage.getItem(QKEY) || '[]') || []; } catch (e) { return []; } }
@@ -19,7 +41,11 @@
       try { localStorage.setItem(HKEY, JSON.stringify(list)); return; } catch (e) { list = list.slice(Math.floor(list.length / 2)); }
     }
   }
-  function keep(id, rec) { const h = readH(); h.push(Object.assign({ id }, rec)); writeH(h); }
+  function keep(id, rec) {
+    const r = Object.assign({ id }, rec);
+    const h = readH(); h.push(r); writeH(h);
+    if (formOn()) { const f = readF(); f.push(r); writeF(f); postForm(); }
+  }
   // Older builds left records only in the send queue: copy those into the history once.
   function adoptQueue() {
     const h = readH(); if (h.length) return;
@@ -77,6 +103,11 @@
   JL.playlog = {
     init() {
       adoptQueue();
+      if (formOn()) {
+        postForm();
+        if (typeof window !== 'undefined') window.addEventListener('online', postForm);
+        setInterval(postForm, 60000);
+      }
       const bus = JL.bus; if (!bus) return;
       bus.on('pour', () => { checkReplaced(); last = JL.ui.game; });
       bus.on('scene', () => checkReplaced());
@@ -93,6 +124,8 @@
       }
     },
     _queue: readQ,
+    formOn,
+    formWaiting() { return readF().length; },
     all: readH,
     sentAt() { try { return localStorage.getItem(SKEY) || null; } catch (e) { return null; } },
     markSent() { try { localStorage.setItem(SKEY, new Date().toISOString()); } catch (e) { /* ignore */ } },

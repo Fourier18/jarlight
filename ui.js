@@ -1491,7 +1491,7 @@
       const n = PL.all ? PL.all().length : 0;
       const fresh = PL.newSinceSent ? PL.newSinceSent() : n;
       const sent = PL.sentAt ? PL.sentAt() : null;
-      add(sheet, el('p', 'sheet-text', n + (n === 1 ? ' play' : ' plays') + ' saved on this device' + (sent ? ', ' + fresh + ' new since your last send.' : '.') + ' Send the log to Claude so your play can be read.'),
+      add(sheet, el('p', 'sheet-text', n + (n === 1 ? ' play' : ' plays') + ' saved on this device' + (sent ? ', ' + fresh + ' new since your last send.' : '.') + ' Send the log to Claude so your play can be read.' + (PL.formOn && PL.formOn() ? ' Each play is also sent to your play log form' + (PL.formWaiting() ? ' (' + PL.formWaiting() + ' waiting for a connection).' : '.') : '')),
         btn('send-log', 'Send play log', sendPlayLog, { cls: 'btn-big btn-primary', icon: '\u{1F4E4}', sub: 'Opens your share menu with the log file', disabled: !n }),
         btn('copy-log', 'Copy play log', copyPlayLog, { cls: 'btn-big', icon: '\u{1F4CB}', sub: 'Copies the log as text to paste into Claude', disabled: !n }));
     }
