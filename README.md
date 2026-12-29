@@ -29,6 +29,7 @@ There is also a private copy on Claude ([Jarlight](https://claude.ai/artifact/AR
 - Extra moves are only offered when the game has checked that they can still win the level.
 - **Music:** "Firefly Jar Evening" plays on Home and "Garden Puzzle" during levels and Tonight's Sky, each looping. Music starts as the game opens; if your browser holds sound until you touch the screen, it starts on your first touch.
 - **Tip cards:** there is no tour at the start. The first time you meet each part of the game (Stars and the Light button, Glimmers, boosters, Granny Moon's moves, sleeping fireflies, stuck lids, Tonight's Sky, events, streaks, the clock and the album) one short card explains it. Each card shows once and has a **Skip all tips** button.
+- **Play log:** every finished attempt (level, result, moves, time, boosters) is saved on your device, in every version of the game. Settings > **Send play log** opens your phone's share menu with the log as a file, and **Copy play log** copies it as text, so you can send it to Claude to read how you play. Nothing is sent anywhere unless you send it.
 - **Settings** has a **How to play** page that collects every tip card (with a button to show them again), and switches for sound, music, vibration and reduced motion.
 
 There are 60 levels and five lanes of the hamlet to light. Progress saves in your browser.

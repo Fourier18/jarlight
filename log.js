@@ -1,12 +1,30 @@
 /* Jarlight play log (build 2, overseer). Joshua asked for it so Claude can read how he plays.
    Saves one record per finished attempt (win, out of moves, dawn, left or restarted) to the artifact's own
-   database collection "plays" (owner-only rules), with a localStorage queue as fallback. Nothing else is sent. */
+   database collection "plays" (owner-only rules), with a localStorage queue as fallback. Nothing else is sent.
+   Build 5: every record is also kept on the device in its own history (all versions: Pages, installed app,
+   Claude page), so Settings > Send play log can hand the whole log to Joshua's share sheet. */
 (function (JL) {
   'use strict';
   const QKEY = 'jarlight.playlog.queue.v1';
+  const HKEY = 'jarlight.playlog.all.v1';      // every record kept on this device
+  const SKEY = 'jarlight.playlog.sent.v1';     // time of the last send
+  const HMAX = 4000;
   let db = null, last = null, logged = new WeakSet();
 
   function readQ() { try { return JSON.parse(localStorage.getItem(QKEY) || '[]') || []; } catch (e) { return []; } }
+  function readH() { try { return JSON.parse(localStorage.getItem(HKEY) || '[]') || []; } catch (e) { return []; } }
+  function writeH(h) {
+    let list = h.slice(-HMAX);
+    for (let i = 0; i < 4; i++) {
+      try { localStorage.setItem(HKEY, JSON.stringify(list)); return; } catch (e) { list = list.slice(Math.floor(list.length / 2)); }
+    }
+  }
+  function keep(id, rec) { const h = readH(); h.push(Object.assign({ id }, rec)); writeH(h); }
+  // Older builds left records only in the send queue: copy those into the history once.
+  function adoptQueue() {
+    const h = readH(); if (h.length) return;
+    const q = readQ(); if (q.length) writeH(q.map(it => Object.assign({ id: it.id }, it.rec)));
+  }
   function writeQ(q) { try { localStorage.setItem(QKEY, JSON.stringify(q.slice(-500))); } catch (e) { /* storage full or blocked */ } }
 
   function record(g, result, extra) {
@@ -33,6 +51,7 @@
       swift: !!g.swift
     }, extra || {});
     const id = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+    keep(id, rec);
     if (db) { save(id, rec); } else { const q = readQ(); q.push({ id, rec }); writeQ(q); }
   }
 
@@ -57,6 +76,7 @@
 
   JL.playlog = {
     init() {
+      adoptQueue();
       const bus = JL.bus; if (!bus) return;
       bus.on('pour', () => { checkReplaced(); last = JL.ui.game; });
       bus.on('scene', () => checkReplaced());
@@ -72,7 +92,11 @@
         Promise.resolve(c.use('db')).then(d => { if (d) { db = d; flush(); } }).catch(() => {});
       }
     },
-    _queue: readQ
+    _queue: readQ,
+    all: readH,
+    sentAt() { try { return localStorage.getItem(SKEY) || null; } catch (e) { return null; } },
+    markSent() { try { localStorage.setItem(SKEY, new Date().toISOString()); } catch (e) { /* ignore */ } },
+    newSinceSent() { const t = this.sentAt(); const h = readH(); return t ? h.filter(r => r.at > t).length : h.length; }
   };
   function checkReplacedOnExit() { const g = JL.ui && JL.ui.game; if (g && g.poured && !g.over && !logged.has(g)) record(g, 'left'); }
 })(globalThis.JL = globalThis.JL || {});

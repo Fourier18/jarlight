@@ -1485,7 +1485,17 @@
       const on = !!setting(k, k !== 'reducedMotion');
       add(sw, btn('switch-' + k, label + ': ' + (on ? 'On' : 'Off'), () => { call('settings', 'set', k, !on); }, { cls: 'switch' + (on ? ' on' : ''), role: 'switch', checked: on, sub: hint }));
     });
-    add(sheet, sw, el('h3', 'sheet-sub', 'Progress'));
+    add(sheet, sw, el('h3', 'sheet-sub', 'Play log'));
+    {
+      const PL = JL.playlog || {};
+      const n = PL.all ? PL.all().length : 0;
+      const fresh = PL.newSinceSent ? PL.newSinceSent() : n;
+      const sent = PL.sentAt ? PL.sentAt() : null;
+      add(sheet, el('p', 'sheet-text', n + (n === 1 ? ' play' : ' plays') + ' saved on this device' + (sent ? ', ' + fresh + ' new since your last send.' : '.') + ' Send the log to Claude so your play can be read.'),
+        btn('send-log', 'Send play log', sendPlayLog, { cls: 'btn-big btn-primary', icon: '\u{1F4E4}', sub: 'Opens your share menu with the log file', disabled: !n }),
+        btn('copy-log', 'Copy play log', copyPlayLog, { cls: 'btn-big', icon: '\u{1F4CB}', sub: 'Copies the log as text to paste into Claude', disabled: !n }));
+    }
+    add(sheet, el('h3', 'sheet-sub', 'Progress'));
     add(sheet, btn('reset', 'Reset progress', () => {
       confirmDialog('Reset all progress?', 'Levels, stars, Glimmers, boosters, the hamlet, the album and the daily streak go back to the start. Settings stay as they are.', 'Reset progress', 'Cancel', () => {
         M('reset');
@@ -1496,6 +1506,46 @@
     const title = el('div', 'top-title'); add(title, el('span', 'app-name', 'Settings'));
     const stats = el('div', 'top-stats'); add(stats, ...countsStats());
     setBars([homeButton(), title, stats], [sheet], navBar('settings'));
+  }
+
+  // ---- Build 5: send the play log from any version (Pages, installed app, Claude page) ----
+  function playLogText() {
+    const PL = JL.playlog || {};
+    const plays = PL.all ? PL.all() : [];
+    const s = meta();
+    return JSON.stringify({ game: 'Jarlight', version: JL.VERSION, exported: new Date().toISOString(), where: location.host || 'app',
+      progress: { level: s.level, stars: s.stars, glimmers: s.glimmers, lanes: s.lanes, streak: s.streak }, count: plays.length, plays });
+  }
+  function logSent() { if (JL.playlog && JL.playlog.markSent) JL.playlog.markSent(); toast('Play log sent'); if (screen === 'settings') showSettings(); }
+  async function sendPlayLog() {
+    const text = playLogText();
+    const name = 'jarlight-play-log-' + todayKey() + '.json';
+    try {
+      if (typeof File === 'function' && navigator.canShare) {
+        const file = new File([text], name, { type: 'application/json' });
+        if (navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Jarlight play log' }); logSent(); return; }
+      }
+      if (navigator.share && text.length < 60000) { await navigator.share({ title: 'Jarlight play log', text }); logSent(); return; }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return; // closed the share menu
+      console.error('[ui] share', e);
+    }
+    // No share menu here: download the file, and copy it too.
+    try {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+      a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      toast('Play log saved as ' + name);
+      if (JL.playlog && JL.playlog.markSent) JL.playlog.markSent();
+    } catch (e) { copyPlayLog(); }
+  }
+  async function copyPlayLog() {
+    const text = playLogText();
+    try { await navigator.clipboard.writeText(text); toast('Play log copied: paste it into Claude'); if (JL.playlog && JL.playlog.markSent) JL.playlog.markSent(); return; } catch (e) { /* fall through */ }
+    const ta = el('textarea', 'log-text'); ta.value = text; ta.readOnly = true; ta.setAttribute('aria-label', 'Play log text');
+    openDialog({ title: 'Play log', lines: ['Select all of this text, copy it, and paste it into Claude.', ta], buttons: [{ id: 'log-close', label: 'Done', primary: true }] });
+    setTimeout(() => { try { ta.focus(); ta.select(); } catch (e) { /* ignore */ } }, 50);
   }
 
   // ------------------------------------------------------------------
