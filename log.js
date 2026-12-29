@@ -104,6 +104,14 @@
     init() {
       adoptQueue();
       if (formOn()) {
+        // First run with the form: send the plays already kept on this device too, once.
+        try {
+          if (!localStorage.getItem('jarlight.playlog.formbackfill.v1')) {
+            const ids = new Set(readF().map(r => r.id));
+            writeF(readH().filter(r => !ids.has(r.id)).concat(readF()));
+            localStorage.setItem('jarlight.playlog.formbackfill.v1', '1');
+          }
+        } catch (e) { /* ignore */ }
         postForm();
         if (typeof window !== 'undefined') window.addEventListener('online', postForm);
         setInterval(postForm, 60000);
