@@ -34,7 +34,7 @@
       sky: { top: '#020615', mid: '#0a1d5e', horizon: '#0d48a0' } }
   ];
   JL.themeById = function () { return JL.THEMES[0]; };
-  JL.VERSION = '0.5.1';
+  JL.VERSION = '0.5.2';
 
   // ---- Firefly colours (build 4): fully saturated versions of the Okabe-Ito colour-blind-safe set, same hue
   // families and glyphs. Found by search (tools/b4-cvd.js): under normal vision and simulated deuteranopia,

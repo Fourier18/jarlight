@@ -2,3 +2,4 @@ DEVLOG.md
 dist/
 node_modules/
 tools/a-level-stats.json
+tools/playtest/out/

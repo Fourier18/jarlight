@@ -29,6 +29,7 @@ ${css}
 <body>
 <canvas id="scene" aria-label="Jarlight game scene"></canvas>
 <div id="ui"></div>
+<div id="rotate-note" role="alert"><div class="rot-icon" aria-hidden="true">\u{1F4F1}</div><div class="rot-text">Turn your phone upright</div><div class="rot-sub">Jarlight plays in portrait.</div></div>
 <script>
 ${musicJs}
 </script>

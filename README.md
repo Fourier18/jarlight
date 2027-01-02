@@ -32,6 +32,8 @@ There is also a private copy on Claude ([Jarlight](https://claude.ai/artifact/AR
 - **Play log:** every finished attempt (level, result, moves, time, boosters) is saved on your device, in every version of the game. Settings > **Send play log** opens your phone's share menu with the log as a file, and **Copy play log** copies it as text, so you can send it to Claude to read how you play. Each play is also posted in the background to the developer's private Google Form "Game play logs" (game, version and the play record; no name, account or location), and plays made offline wait on the device until there is a connection.
 - **Settings** has a **How to play** page that collects every tip card (with a button to show them again), and switches for sound, music, vibration and reduced motion.
 
+Jarlight plays upright. On a phone held sideways it asks you to turn the phone.
+
 There are 60 levels and five lanes of the hamlet to light. Progress saves in your browser.
 
 ## Run it yourself
@@ -50,6 +52,8 @@ Other commands:
 
 - `node tools/test-rules.js` runs the rules, moon and level tests.
 - `node tools/check-levels.js` checks that every level can be won within its moves and every daily puzzle can be won.
+- `node tools/playtest/sim-players.js` plays every level with simulated players of three skill levels and runs the economy over a whole game; it writes its report to `tools/playtest/out/`.
+- `node tools/playtest/browser-suite.mjs` plays the real game in headless Chrome: every level through real taps, a random-tap stress test, layout on ten screen sizes, speed, offline play, the play log and saves. It needs the npm packages `puppeteer-core` and `@sparticuz/chromium` (set `TESTENV` to the folder they're installed in) and sends nothing to the real play-log form.
 - `node tools/gen-levels.js` regenerates the levels and daily puzzles (`levels.js` and `daily.js`). Add `--quick` for a fast check that writes nothing.
 
 ## Files

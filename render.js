@@ -204,12 +204,20 @@
     const sTop = insets.top + tg.gh + 2, sBot = H - insets.bottom - 6;
     const zoneH = Math.max(120, sBot - sTop);
     const maxW = Math.min(W - 12, 840);
-    const rows = n <= 5 ? 1 : (n <= 12 ? 2 : 3);
-    const perRow = Math.max(1, Math.ceil(n / rows));
-    let colW = maxW / perRow;
     const per = cap * 1.04 + 0.68;          // jar height in firefly diameters
     const rowF = per + 0.5 + 0.42;          // + lift room + shelf/gap
-    const d = Math.max(16, Math.min(colW * 0.9 / 1.5, zoneH / rows / rowF, 56));
+    const dFor = r => Math.min((maxW / Math.max(1, Math.ceil(n / r))) * 0.9 / 1.5, zoneH / r / rowF, 56);
+    let rows = n <= 5 ? 1 : (n <= 12 ? 2 : 3);
+    // Playtest fix (v0.5.2): on short, wide screens (a phone held sideways, a laptop) the usual rows didn't fit
+    // the height and the lower shelf slid under the buttons. Then take the row count that fits the biggest jars.
+    if (n && dFor(rows) * rows * rowF > zoneH + 1 || dFor(rows) < 16) {
+      let best = rows;
+      for (let r = 1; r <= 3; r++) if (dFor(r) > dFor(best) + 0.5) best = r;
+      rows = best;
+    }
+    const perRow = Math.max(1, Math.ceil(n / rows));
+    let colW = maxW / perRow;
+    const d = Math.max(16, dFor(rows));
     colW = Math.min(colW, Math.max(d * 2, 58));   // keep jars grouped on wide screens
     const jw = Math.min(colW * 0.94, Math.max(52, d * 1.5)), jh = d * per, rowH = d * rowF;
     const y0 = sTop + (zoneH - rowH * rows) / 2;
