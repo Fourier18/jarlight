@@ -221,10 +221,12 @@ test('generation is deterministic: same seed, same level', () => {
   const a = G.generateDaily(3), b = G.generateDaily(3);
   assert.deepStrictEqual(a, Object.assign({}, b, { ms: a.ms }));
 });
-test('60 levels: shape, bands, pieces, par is the true shortest, budget floor, hands legal', () => {
-  assert.strictEqual(JL.levels.count, 60); assert.strictEqual(JL.levels.pack.length, 60);
+test('300 levels: shape, bands, pieces, par is the true shortest, budget floor, hands legal', () => {
+  assert.strictEqual(JL.levels.count, 300); assert.strictEqual(JL.levels.pack.length, 300);
   const want = { 15: 'hard', 25: 'hard', 35: 'hard', 45: 'hard', 55: 'hard', 40: 'tricky', 60: 'tricky' };
-  for (let n = 1; n <= 60; n++) {
+  for (let n = 65; n <= 300; n += 10) want[n] = 'hard';
+  for (let n = 80; n <= 300; n += 20) want[n] = 'tricky';
+  for (let n = 1; n <= 300; n++) {
     const d = JL.levels.get(n);
     assert.strictEqual(d.id, n); assert.strictEqual(d.cap, 4);
     if (n <= 3) assert.strictEqual(d.band, 'tutorial');
@@ -252,17 +254,17 @@ test('60 levels: shape, bands, pieces, par is the true shortest, budget floor, h
     if ([1, 2, 3, 11, 21].includes(n)) assert(d.hand && d.hand.length, 'level ' + n + ' needs a hand');
   }
 });
-test('daily: 400 days from 2026-12-26, 4-6 colours, no budget, par checked', () => {
+test('daily: 2600 days from 2026-12-26, 4-6 colours, no budget, par checked', () => {
   assert.strictEqual(JL.daily.start, '2026-12-26');
   assert.strictEqual(JL.daily.get('2026-12-25'), null);
   assert.strictEqual(JL.daily.get('nonsense'), null);
   const first = JL.daily.get('2026-12-26');
   assert.strictEqual(first.id, 'daily-2026-12-26'); assert.strictEqual(first.band, 'daily'); assert.strictEqual(first.budget, null);
-  const last = new Date(Date.UTC(2026, 11, 26) + 399 * 86400000).toISOString().slice(0, 10);
-  assert(JL.daily.get(last), 'day 400 missing');
-  const after = new Date(Date.UTC(2026, 11, 26) + 400 * 86400000).toISOString().slice(0, 10);
+  const last = new Date(Date.UTC(2026, 11, 26) + 2599 * 86400000).toISOString().slice(0, 10);
+  assert(JL.daily.get(last), 'day 2600 missing');
+  const after = new Date(Date.UTC(2026, 11, 26) + 2600 * 86400000).toISOString().slice(0, 10);
   assert.strictEqual(JL.daily.get(after), null);
-  for (let i = 0; i < 400; i += 7) {
+  for (let i = 0; i < 2600; i += 7) {
     const key = new Date(Date.UTC(2026, 11, 26) + i * 86400000).toISOString().slice(0, 10);
     const d = JL.daily.get(key);
     const C = d.jars.filter(j => j.length).length;

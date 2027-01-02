@@ -1192,6 +1192,13 @@
     } else {
       lines.push(needed != null ? 'About ' + needed + ' more moves were needed.' : 'This shelf can\u2019t be finished from here.');
     }
+    // v0.6.0: a rewarded ad for +5 moves, only when ads are switched on (off in this build) and never on hard levels.
+    if (offer && offer.type === 'moves' && JL.ads && JL.ads.available(g.def)) {
+      buttons.push({ id: 'continue-ad', label: 'Watch an ad: +5 moves', sub: 'Free, up to ' + JL.ads.CONFIG.dailyCap + ' a day', keep: true, onClick: async () => {
+        if (await JL.ads.rewarded()) continueGame(g, { type: 'moves', price: 0 });
+        else toast('No ad was available. Try again later.');
+      } });
+    }
     buttons.push({ id: 'try-again', label: 'Try again', onClick: () => { M('loseLevel', g.def, { needed }); startLevel(g.def.id); } });
     buttons.push({ id: 'fail-home', label: 'Home', cls: 'btn-quiet', onClick: () => { M('loseLevel', g.def, { needed }); goHome(); } });
     openDialog({ title: 'Granny Moon dozed off', cls: 'dialog-fail', lines, buttons });
@@ -1485,8 +1492,11 @@
       const on = !!setting(k, k !== 'reducedMotion');
       add(sw, btn('switch-' + k, label + ': ' + (on ? 'On' : 'Off'), () => { call('settings', 'set', k, !on); }, { cls: 'switch' + (on ? ' on' : ''), role: 'switch', checked: on, sub: hint }));
     });
-    add(sheet, sw, el('h3', 'sheet-sub', 'Play log'));
-    {
+    const PLd = JL.playlog || {};
+    const dev = !!(PLd.devOn && PLd.devOn());
+    add(sheet, sw);
+    if (dev) {
+      add(sheet, el('h3', 'sheet-sub', 'Play log'));
       const PL = JL.playlog || {};
       const n = PL.all ? PL.all().length : 0;
       const fresh = PL.newSinceSent ? PL.newSinceSent() : n;
@@ -1495,6 +1505,13 @@
         btn('send-log', 'Send play log', sendPlayLog, { cls: 'btn-big btn-primary', icon: '\u{1F4E4}', sub: 'Opens your share menu with the log file', disabled: !n }),
         btn('copy-log', 'Copy play log', copyPlayLog, { cls: 'btn-big', icon: '\u{1F4CB}', sub: 'Copies the log as text to paste into Claude', disabled: !n }));
     }
+    add(sheet, el('h3', 'sheet-sub', 'Help and privacy'));
+    {
+      const site = 'https://fourier18.github.io/jarlight/';
+      const open = page => () => { try { window.open(site + page, '_blank', 'noopener'); } catch (e) { location.href = site + page; } };
+      add(sheet, btn('support', 'Support', open('support.html'), { cls: 'btn-big', icon: '\u{1F4AC}', sub: 'Questions and how to report a problem' }),
+        btn('privacy', 'Privacy policy', open('privacy.html'), { cls: 'btn-big', icon: '\u{1F512}', sub: 'What the game keeps and sends' }));
+    }
     add(sheet, el('h3', 'sheet-sub', 'Progress'));
     add(sheet, btn('reset', 'Reset progress', () => {
       confirmDialog('Reset all progress?', 'Levels, stars, Glimmers, boosters, the hamlet, the album and the daily streak go back to the start. Settings stay as they are.', 'Reset progress', 'Cancel', () => {
@@ -1502,7 +1519,19 @@
         startLevel(1);
       });
     }, { cls: 'btn-big btn-danger' }));
-    add(sheet, el('p', 'sheet-text dim', 'Jarlight ' + (JL.VERSION || '') + '. Everything is saved on this device only; nothing is sent anywhere.'));
+    {
+      const PL = JL.playlog || {};
+      const ver = el('p', 'sheet-text dim', 'Jarlight ' + (JL.VERSION || '') + '. ' + (PL.formOn && PL.formOn()
+        ? 'Progress is saved on this device. Each play is also sent to your play log form.'
+        : 'Everything is saved on this device only; nothing is sent anywhere.'));
+      // Developer switch: five taps on this line within three seconds.
+      let taps = [];
+      ver.addEventListener('click', () => {
+        const now = Date.now(); taps = taps.filter(t => now - t < 3000); taps.push(now);
+        if (taps.length >= 5 && PL.setDev) { taps = []; const on = !PL.devOn(); PL.setDev(on); toast('Developer play log ' + (on ? 'on' : 'off')); showSettings(); }
+      });
+      add(sheet, ver);
+    }
     const title = el('div', 'top-title'); add(title, el('span', 'app-name', 'Settings'));
     const stats = el('div', 'top-stats'); add(stats, ...countsStats());
     setBars([homeButton(), title, stats], [sheet], navBar('settings'));
@@ -1560,7 +1589,7 @@
     const s = meta();
     const E = (JL.meta && JL.meta.ECON) || { continuePrices: [45, 95, 145, 195], continueWithSpare: 105 };
     const sheet = el('section', 'sheet');
-    add(sheet, el('h2', 'sheet-title', 'Shop'), el('p', 'preview-banner', 'Preview: no real payments'),
+    add(sheet, el('h2', 'sheet-title', 'Shop'), ...((JL.pay && JL.pay.available()) ? [] : [el('p', 'preview-banner', 'Preview: no real payments')]),
       el('p', 'sheet-text', 'You have ' + s.glimmers + ' Glimmers. Glimmers come from wins: 3 a level, 6 on hard levels, 5 for Tonight\u2019s Sky, 10 from each lane chest.'));
     add(sheet, el('h3', 'sheet-sub', 'Boosters'));
     [['spare', 'Spare Jar', 'Adds one empty jar to this shelf'], ['lantern', 'Lantern', 'Wakes every sleeping firefly']].forEach(([type, name, what]) => {
@@ -1583,11 +1612,21 @@
       el('p', 'sheet-text', '+5 moves and a Spare Jar, when moves alone can\u2019t finish it: ' + priceText(E.continueWithSpare) + '.'),
       el('p', 'sheet-text', 'Undo is always free. Try again is always free.'));
     add(sheet, el('h3', 'sheet-sub', 'Glimmer packs'));
+    const live = !!(JL.pay && JL.pay.available());
     for (const pk of (JL.meta && JL.meta.PACKS) || []) {
       const row = el('div', 'shop-row');
       const txt = el('div', 'shop-text');
-      add(txt, el('span', 'shop-name', pk.name + ': ' + pk.glimmers + ' Glimmers' + (pk.bonus ? ' (' + pk.bonus + ')' : '')), el('span', 'shop-price', pk.price));
-      add(row, txt, btn('pack-' + pk.name.toLowerCase().replace(/\s+/g, '-'), 'Preview', null, { cls: 'btn-buy', disabled: true, sub: 'No real payments' }));
+      const price = live ? JL.pay.price(pk) : pk.price;
+      add(txt, el('span', 'shop-name', pk.name + ': ' + pk.glimmers + ' Glimmers' + (pk.bonus ? ' (' + pk.bonus + ')' : '')), el('span', 'shop-price', price));
+      const id = 'pack-' + pk.name.toLowerCase().replace(/\s+/g, '-');
+      if (live) {
+        // v0.6.0: real purchase, only when payments are switched on and the store answers. The store's own sheet confirms it.
+        add(row, txt, btn(id, 'Buy', async () => {
+          const r = await JL.pay.buy(pk);
+          if (r.ok) { toast(pk.glimmers + ' Glimmers added'); showShop(); }
+          else if (r.why !== 'cancelled') toast('The purchase didn\u2019t go through: ' + r.why);
+        }, { cls: 'btn-buy', sub: price }));
+      } else add(row, txt, btn(id, 'Preview', null, { cls: 'btn-buy', disabled: true, sub: 'No real payments' }));
       add(sheet, row);
     }
     add(sheet, el('p', 'sheet-text dim', 'Nothing in Jarlight is random for money. Prices show their value at the smallest pack ($1.99 for 50 Glimmers).'));

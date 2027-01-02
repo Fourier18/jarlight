@@ -1,0 +1,12 @@
+{
+  "name": "jarlight-ios",
+  "private": true,
+  "description": "The Jarlight game wrapped for the App Store with Capacitor. The game files in www/ are copied from the GitHub Pages build by tools/store/make-ios.js.",
+  "dependencies": {
+    "@capacitor/core": "7.6.11",
+    "@capacitor/ios": "7.6.11"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "7.6.11"
+  }
+}

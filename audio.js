@@ -1057,6 +1057,8 @@
   JL.audio = {
     init, play, setMusic, buzz, unlock: onGesture, setTension,
     setSound(on) { soundOn = !!on; refresh(); },
+    // v0.6.0: silence everything while an ad plays
+    mute(on) { if (ctx && master) { try { master.gain.setTargetAtTime(on ? 0 : 0.9, ctx.currentTime, 0.02); } catch (e) { /* ignore */ } } },
     get ready() { return !!ctx && ctx.state === 'running'; },
     get supported() { return !!AC(); },
     get tension() { return tensionNow(); },

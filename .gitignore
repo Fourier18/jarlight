@@ -3,3 +3,10 @@ dist/
 node_modules/
 tools/a-level-stats.json
 tools/playtest/out/
+tools/extend-progress.json
+store/ios/node_modules
+store/ios/www/
+store/ios/ios/App/App/public/
+store/android/app/build/
+store/android/.gradle/
+*.keystore

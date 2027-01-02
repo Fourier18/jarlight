@@ -2005,6 +2005,15 @@
         globalThis.addEventListener('orientationchange', onR);
       }
       checkSize();
+      // v0.6.0: the built-in font loads a moment after start; measure and draw text again once it's ready.
+      try {
+        const F = globalThis.document && document.fonts;
+        if (F && F.load) Promise.all([F.load("600 16px 'Fredoka'"), F.load("700 16px 'Fredoka'")]).then(() => {
+          for (const k in textW) delete textW[k];
+          layoutDirty = true; bgDirty = true; spritesDirty = true; dirty = true;
+          if (JL.ui && JL.ui.refit) JL.ui.refit();
+        }).catch(() => {});
+      } catch (e) { /* no font loading API */ }
       if (!started && typeof requestAnimationFrame === 'function') { started = true; requestAnimationFrame(frame); }
     },
     setInsets(o) {

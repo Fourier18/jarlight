@@ -89,7 +89,27 @@ function spec(n) {
     case 59: return s('normal', 7, 2, 7, 1, 19, 25);
     case 60: return s('tricky', 6, 1, 4, 1, 15, 26);
   }
+  if (n > 60) return lateSpec(n, s);
   throw new Error('no spec ' + n);
+}
+
+// Levels 61 and up (v0.6.0): the same ten-level rhythm as 41-60 (a breather at x1 and x6, a hard level at x5,
+// a tricky level every twentieth), with a sleeping firefly or a lid more every 60 levels.
+function lateSpec(n, s) {
+  const k = n % 10, t = Math.min(3, Math.floor((n - 61) / 60));
+  const S = x => Math.min(8, x + t), Lx = x => Math.min(3, x + (t >= 2 ? 1 : 0));
+  switch (k) {
+    case 1: return s('easy', 5, 2, 2, 0, 11, 14);
+    case 6: return s('easy', n % 20 === 6 ? 4 : 5, 2, 2, t >= 1 ? 1 : 0, n % 20 === 6 ? 8 : 11, n % 20 === 6 ? 12 : 14);
+    case 2: return s('normal', 6, 2, S(5), Lx(1), 16, 22);
+    case 3: return s('normal', 7, 2, S(5), Lx(1), 19, 25);
+    case 4: return s('normal', 7, 2, S(6), Lx(0), 19, 25);
+    case 5: return n % 20 === 5 ? s('hard', 6, 1, 3, 1, 15, 24) : s('hard', 5, 1, 3, 1, 12, 20);
+    case 7: return s('normal', 6, 2, S(5), Lx(1), 16, 22);
+    case 8: return s('normal', 7, 2, S(6), Lx(1), 19, 25);
+    case 9: return s('normal', 7, 2, S(6), Lx(1), 19, 25);
+    default: return n % 20 === 0 ? s('tricky', 6, 1, 4, 1, 15, 26) : s('normal', 7, 2, S(6), Lx(1), 19, 25);
+  }
 }
 
 // ------------------------------------------------------------------ dealing
@@ -475,7 +495,7 @@ function tryLevel(sp, from) {
 // ------------------------------------------------------------------ daily
 
 const DAILY_START = '2026-12-26';
-const DAILY_DAYS = 400;
+const DAILY_DAYS = argNum('--days', 400);
 function dayColours(dateUTC) {
   // Mon/Tue 4, Wed-Fri 5, Sat/Sun 6 colours (getUTCDay: 0 = Sunday)
   return [6, 4, 4, 5, 5, 5, 6][dateUTC.getUTCDay()];
@@ -640,5 +660,5 @@ function writeReport(stats, dStats, meta) {
   fs.writeFileSync(path.join(__dirname, 'level-report.md'), L.join('\n'));
 }
 
-module.exports = { spec, dealJars, dealLevel, generateLevel, generateDaily, botPlay, botStats, PCT };
+module.exports = { spec, dealJars, dealLevel, generateLevel, generateDaily, botPlay, botStats, PCT, writeLevels, writeDaily };
 if (require.main === module) main();

@@ -1,0 +1,7 @@
+{
+  "appId": "io.github.fourier18.jarlight",
+  "appName": "Jarlight",
+  "webDir": "www",
+  "backgroundColor": "#050a1e",
+  "ios": { "contentInset": "never", "backgroundColor": "#050a1e", "scrollEnabled": false }
+}

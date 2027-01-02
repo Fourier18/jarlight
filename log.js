@@ -13,7 +13,19 @@
   const FORM = { url: 'https://docs.google.com/forms/d/e/1FAIpQLScaUR_ki4sBqw53oiicYDeNYYXtuatYTSIbqQOokoAD3YgjWg/formResponse',
     game: 'entry.1989775646', version: 'entry.1667316869', record: 'entry.959500977' };
   const FKEY = 'jarlight.playlog.form.v1';      // records waiting to post to the form
-  function formOn() { return !!(FORM.url && FORM.game && FORM.version && FORM.record); }
+  // v0.6.0: posting to the form and the Play log part of Settings are for Joshua's own devices only.
+  // A device that already kept plays before v0.6.0, and the private Claude page, start with it on; every new device starts off.
+  // Tapping the version line in Settings five times turns it on or off. Plays are still kept on every device.
+  const DKEY = 'jarlight.dev.v1';
+  function devOn() {
+    try {
+      let v = localStorage.getItem(DKEY);
+      if (v === null) { v = (readH().length || readQ().length || (typeof window !== 'undefined' && window.claude)) ? '1' : '0'; localStorage.setItem(DKEY, v); }
+      return v === '1';
+    } catch (e) { return false; }
+  }
+  function setDev(on) { try { localStorage.setItem(DKEY, on ? '1' : '0'); } catch (e) { /* ignore */ } if (on) postForm(); }
+  function formOn() { return !!(FORM.url && FORM.game && FORM.version && FORM.record) && devOn(); }
   function readF() { try { return JSON.parse(localStorage.getItem(FKEY) || '[]') || []; } catch (e) { return []; } }
   function writeF(q) { try { localStorage.setItem(FKEY, JSON.stringify(q.slice(-1000))); } catch (e) { /* ignore */ } }
   let posting = false;
@@ -133,6 +145,8 @@
     },
     _queue: readQ,
     formOn,
+    devOn,
+    setDev,
     formWaiting() { return readF().length; },
     all: readH,
     sentAt() { try { return localStorage.getItem(SKEY) || null; } catch (e) { return null; } },

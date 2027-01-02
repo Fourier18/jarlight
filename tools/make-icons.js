@@ -64,6 +64,8 @@ function draw(size, maskable) {
   g.restore();
   return c.toBuffer('image/png');
 }
+module.exports = { draw };
+if (require.main !== module) return;
 const files = { 'icon-192.png': draw(192, false), 'icon-512.png': draw(512, false), 'icon-maskable-512.png': draw(512, true), 'apple-touch-icon.png': draw(180, false), 'favicon-32.png': draw(32, false) };
 for (const [n, b] of Object.entries(files)) fs.writeFileSync(path.join(out, n), b);
 console.log('icons written to ' + out + ': ' + Object.keys(files).join(', '));

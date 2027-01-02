@@ -23,8 +23,10 @@ fs.mkdirSync(path.join(out, 'icons'), { recursive: true });
 fs.writeFileSync(path.join(out, 'index.html'), html);
 fs.writeFileSync(path.join(out, 'sw.js'), fs.readFileSync(path.join(src, 'sw.template.js'), 'utf8').replace(/__VERSION__/g, ver));
 fs.copyFileSync(path.join(src, 'manifest.webmanifest'), path.join(out, 'manifest.webmanifest'));
-fs.copyFileSync(path.join(src, 'install.html'), path.join(out, 'install.html'));
+for (const f of ['install.html', 'privacy.html', 'support.html']) fs.copyFileSync(path.join(src, f), path.join(out, f));
 for (const f of fs.readdirSync(path.join(src, 'icons'))) fs.copyFileSync(path.join(src, 'icons', f), path.join(out, 'icons', f));
+// the built-in font for install.html (the game carries its own copy inside index.html)
+if (path.resolve(out) !== path.resolve(root)) { fs.mkdirSync(path.join(out, 'fonts'), { recursive: true }); for (const f of fs.readdirSync(path.join(root, 'fonts'))) fs.copyFileSync(path.join(root, 'fonts', f), path.join(out, 'fonts', f)); }
 // install-sheet screenshots named in the manifest
 if (fs.existsSync(path.join(src, 'screens'))) { fs.mkdirSync(path.join(out, 'screens'), { recursive: true }); for (const f of fs.readdirSync(path.join(src, 'screens'))) fs.copyFileSync(path.join(src, 'screens', f), path.join(out, 'screens', f)); }
 // music tracks (src/music), referenced by audio.js as music/home.mp3 and music/level.mp3
@@ -33,4 +35,4 @@ if (path.resolve(mus) !== path.resolve(out, 'music')) {
   fs.mkdirSync(path.join(out, 'music'), { recursive: true });
   for (const f of fs.readdirSync(mus)) fs.copyFileSync(path.join(mus, f), path.join(out, 'music', f));
 }
-console.log('Pages site (v' + ver + ') written to ' + out + ': index.html, install.html, manifest.webmanifest, sw.js, icons/, screens/, music/');
+console.log('Pages site (v' + ver + ') written to ' + out + ': index.html, install.html, privacy.html, support.html, manifest.webmanifest, sw.js, icons/, screens/, music/');

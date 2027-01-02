@@ -1,0 +1,22 @@
+# Checks that the App Store project builds, on GitHub's free macOS runners (free for public repositories).
+# It builds for the iPhone simulator with no signing. A signed App Store build needs an Apple Developer account,
+# its certificate and provisioning profile as secrets; that step is added once the account exists.
+name: iOS build check
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Copy the game into the app
+        run: node tools/store/make-ios.js
+      - name: Install Capacitor and sync
+        working-directory: store/ios
+        run: npm install && npx cap sync ios
+      - name: Build for the simulator
+        working-directory: store/ios/ios/App
+        run: xcodebuild -project App.xcodeproj -scheme App -sdk iphonesimulator -configuration Release CODE_SIGNING_ALLOWED=NO build

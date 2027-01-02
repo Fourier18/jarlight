@@ -102,13 +102,15 @@ if (ONLY.includes('replay')) {
   const { ctx, pg, errs, loadMs } = await openGame();
   await skipIntro(pg);
   let fails = 0; const slow = [];
-  for (let id = 1; id <= 60; id++) {
-    const r = await playSolution(pg, id);
+  const count = await pg.evaluate(() => JL.levels.count);
+  const gap = +(process.env.GAP || 330);
+  for (let id = 1; id <= count; id++) {
+    const r = await playSolution(pg, id, gap);
     if (!r.ok) { fails++; line(`  FAIL replay level ${id}: ${r.why}${r.dlg ? ' | ' + r.dlg : ''}`); }
     else if (r.winMs > 2500) slow.push(id + ' (' + r.winMs + ' ms)');
   }
   results.replay = { fails, errs: errs.slice(), loadMs, slow };
-  line(`replay: ${60 - fails}/60 levels won through the real taps; page errors ${errs.length}; first load ${loadMs} ms` + (slow.length ? '; slow win dialog: ' + slow.join(', ') : ''));
+  line(`replay: ${count - fails}/${count} levels won through the real taps; page errors ${errs.length}; first load ${loadMs} ms` + (slow.length ? '; slow win dialog: ' + slow.join(', ') : ''));
   errs.forEach(e => line('  page error: ' + e));
   await ctx.close();
 }
@@ -122,7 +124,7 @@ if (ONLY.includes('monkey')) {
     const wait = ms => new Promise(r => setTimeout(r, ms));
     let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296;
     const screens = {}; let deadUi = 0, pours = 0, clicks = 0, stuckFor = 0, maxStuck = 0; const deadAt = [];
-    const blocked = /share|copy|send|reset|erase|delete/i; // share sheet and clipboard can't run headless; reset would wipe
+    const blocked = /share|copy|send|reset|erase|delete|privacy|support/i; // share sheet and clipboard can't run headless; reset would wipe
     for (let i = 0; i < N; i++) {
       const sc = JL.ui.screen; screens[sc] = (screens[sc] || 0) + 1;
       const btns = [...document.querySelectorAll('button')].filter(b => !b.disabled && b.offsetParent !== null && !blocked.test((b.dataset.id || '') + ' ' + b.innerText));
@@ -250,7 +252,11 @@ if (ONLY.includes('pwa')) {
 
 // ---------------------------------------------------------------- 6. play log: device history, form posts, offline queue
 if (ONLY.includes('log')) {
-  const { ctx, pg, errs, forms } = await openGame();
+  // v0.6.0: posting is for the developer's devices only; a fresh device must not post until switched on
+  const fresh = await openGame(); await skipIntro(fresh.pg); await playSolution(fresh.pg, 4, 60); await sleep(1500);
+  const freshPosts = fresh.forms.length; const freshDev = await fresh.pg.evaluate(() => JL.playlog.devOn()); await fresh.ctx.close();
+  line(`play log on a new device: developer switch ${freshDev ? 'ON' : 'off'}, form posts ${freshPosts} (should be off and 0)`);
+  const { ctx, pg, errs, forms } = await openGame({ beforeLoad: p => p.evaluateOnNewDocument(() => localStorage.setItem('jarlight.dev.v1', '1')) });
   await skipIntro(pg);
   await sleep(1500); const baseForms = forms.length;
   await playSolution(pg, 4, 60); await sleep(1500);

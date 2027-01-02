@@ -50,11 +50,14 @@
     const U = JL.util;
     const spm = U.lerp(6.0, 3.6, U.clamp((n - 11) / 49, 0, 1));
     let target = Math.round(def.budget * spm);
-    let limit = n >= 25 ? Math.round(target * U.lerp(1.6, 1.25, U.clamp((n - 25) / 35, 0, 1))) : null;
+    // v0.6.0: the dawn limit is seconds per move of the budget, 6.0 s at level 25 down to 4.8 s from level 60
+    // (was 1.6 to 1.25 times the Swift target, which the playtests showed never ended a try).
+    let limit = n >= 25 ? Math.round(def.budget * U.lerp(6.0, 4.8, U.clamp((n - 25) / 35, 0, 1))) : null;
     if (isHardBand(def.band)) {
       target = Math.round(target * 1.15);
       if (limit != null) limit = Math.round(limit * 1.15);
     }
+    if (limit != null) target = Math.min(target, Math.round(limit * 0.8)); // the Swift time stays inside the dawn limit
     return { kind: limit != null ? 'dawn' : 'swift', target, limit };
   }
 

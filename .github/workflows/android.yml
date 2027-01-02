@@ -1,0 +1,30 @@
+# Builds the Google Play app bundle (.aab) from store/android. Run it by hand from the Actions tab.
+# Signing: add the repository secrets ANDROID_KEYSTORE_B64 (the upload keystore, base64), ANDROID_KEYSTORE_PASSWORD
+# and ANDROID_KEY_PASSWORD. Without them the bundle is built unsigned, which Play Console won't accept but shows the build works.
+name: Android app bundle
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Build the bundle
+        working-directory: store/android
+        run: chmod +x gradlew && ./gradlew --no-daemon bundleRelease
+      - name: Sign it
+        if: ${{ env.KS != '' }}
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KSP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KP: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        working-directory: store/android
+        run: |
+          echo "$KS" | base64 -d > upload.keystore
+          jarsigner -keystore upload.keystore -storepass "$KSP" -keypass "$KP" app/build/outputs/bundle/release/app-release.aab upload
+          rm upload.keystore
+      - uses: actions/upload-artifact@v4
+        with: { name: jarlight-aab, path: store/android/app/build/outputs/bundle/release/*.aab }

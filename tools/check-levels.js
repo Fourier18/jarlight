@@ -26,7 +26,7 @@ for (let id = 1; id <= JL.levels.count; id++) {
 console.log('levels: ' + JL.levels.count + ' checked; tightest budget: level ' + worst.id + ' needs ' + worst.sol + ' of ' + worst.budget);
 // daily puzzles: every day the file covers
 let days = 0, dfail = 0; const t0 = new Date(2026, 0, 1);
-for (let i = 0; i < 800; i++) {
+for (let i = 0; i < 3000; i++) {
   const k = JL.util.dateKey(new Date(t0.getTime() + i * 864e5 + 12 * 36e5));
   const d = JL.daily.get(k); if (!d) continue; days++;
   const sol = R.solve(R.create(d), { maxNodes: 400000 });
